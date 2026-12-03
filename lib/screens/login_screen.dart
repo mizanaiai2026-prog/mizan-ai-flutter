@@ -5,7 +5,8 @@ import '../widgets/mizan_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onSuccess;
-  const LoginScreen({super.key, required this.onSuccess});
+  final bool allowSignups;
+  const LoginScreen({super.key, required this.onSuccess, this.allowSignups = true});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -21,6 +22,10 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
 
   Future<void> _submit() async {
+    if (_isSignUp && !widget.allowSignups) {
+      setState(() => _error = _isAr ? 'التسجيل الجديد مغلق مؤقتاً من الإدارة.' : 'New signups are currently paused.');
+      return;
+    }
     setState(() { _busy = true; _error = null; });
     try {
       final auth = Supabase.instance.client.auth;
@@ -57,7 +62,6 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
             child: Column(
               children: [
-                // Top Row: Logo & Language Toggle
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -67,10 +71,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextButton.styleFrom(
                         backgroundColor: MizanColors.darkSurface,
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: const BorderSide(color: MizanColors.darkBorder),
-                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: MizanColors.darkBorder)),
                       ),
                       child: Text(_isAr ? 'EN' : 'ع', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
                     ),
@@ -85,37 +86,28 @@ class _LoginScreenState extends State<LoginScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              _isSignUp
-                                  ? (_isAr ? 'نبدأ على وضوح.' : 'Start with clarity.')
-                                  : (_isAr ? 'أهلًا برجوعك.' : 'Welcome back.'),
+                              _isSignUp ? (_isAr ? 'نبدأ على وضوح.' : 'Start with clarity.') : (_isAr ? 'أهلًا برجوعك.' : 'Welcome back.'),
                               style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white),
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              _isSignUp
-                                  ? (_isAr ? 'اعمل حسابك وخلّي أموالك في صورة واحدة.' : 'Create your account and keep your money in one clear view.')
-                                  : (_isAr ? 'خطوة بسيطة، وصورتك المالية تبقى أوضح.' : 'One calm step to see your finances clearly.'),
+                              _isSignUp ? (_isAr ? 'اعمل حسابك وخلّي أموالك في صورة واحدة.' : 'Create your account and keep your money clear.') : (_isAr ? 'خطوة بسيطة، وصورتك المالية تبقى أوضح.' : 'One calm step to see your finances clearly.'),
                               style: const TextStyle(fontSize: 13, color: MizanColors.mutedDark),
                             ),
                             const SizedBox(height: 24),
-
-                            // Figma Segmented Control
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: MizanColors.darkSurface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: MizanColors.darkBorder),
+                            if (widget.allowSignups) ...[
+                              Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(color: MizanColors.darkSurface, borderRadius: BorderRadius.circular(14), border: Border.all(color: MizanColors.darkBorder)),
+                                child: Row(
+                                  children: [
+                                    _segTab(_isAr ? 'دخول' : 'Sign in', !_isSignUp, () => setState(() => _isSignUp = false)),
+                                    _segTab(_isAr ? 'حساب جديد' : 'Create account', _isSignUp, () => setState(() => _isSignUp = true)),
+                                  ],
+                                ),
                               ),
-                              child: Row(
-                                children: [
-                                  _segTab(_isAr ? 'دخول' : 'Sign in', !_isSignUp, () => setState(() => _isSignUp = false)),
-                                  _segTab(_isAr ? 'حساب جديد' : 'Create account', _isSignUp, () => setState(() => _isSignUp = true)),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-
+                              const SizedBox(height: 20),
+                            ],
                             if (_isSignUp) ...[
                               _label(_isAr ? 'الاسم الكامل' : 'Full name'),
                               const SizedBox(height: 6),
@@ -133,11 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 14),
                               Container(
                                 padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: MizanColors.danger.withOpacity(0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: MizanColors.danger.withOpacity(0.4)),
-                                ),
+                                decoration: BoxDecoration(color: MizanColors.danger.withOpacity(0.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: MizanColors.danger.withOpacity(0.4))),
                                 child: Text(_error!, style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12)),
                               ),
                             ],
@@ -146,20 +134,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               height: 52,
                               child: ElevatedButton(
                                 onPressed: _busy ? null : _submit,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: MizanColors.emerald,
-                                  foregroundColor: MizanColors.charcoal,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                ),
+                                style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                                 child: _busy
                                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: MizanColors.charcoal))
-                                    : Text(
-                                        _isSignUp
-                                            ? (_isAr ? 'إنشاء حساب' : 'Create account')
-                                            : (_isAr ? 'دخول لحسابك' : 'Sign in to account'),
-                                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                                      ),
+                                    : Text(_isSignUp ? (_isAr ? 'إنشاء حساب' : 'Create account') : (_isAr ? 'دخول لحسابك' : 'Sign in to account'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                               ),
                             ),
                             const SizedBox(height: 20),
@@ -192,10 +170,7 @@ class _LoginScreenState extends State<LoginScreen> {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(
-          color: active ? MizanColors.charcoal : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
+        decoration: BoxDecoration(color: active ? MizanColors.charcoal : Colors.transparent, borderRadius: BorderRadius.circular(10)),
         alignment: Alignment.center,
         child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? Colors.white : MizanColors.mutedDark)),
       ),

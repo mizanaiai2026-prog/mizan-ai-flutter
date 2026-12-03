@@ -11,13 +11,8 @@ class AdMobService {
     } catch (_) {}
   }
 
-  static BannerAd createBanner({
-    required String adUnitId,
-    required void Function() onLoaded,
-  }) {
-    final unit = adUnitId.trim().isNotEmpty
-        ? adUnitId.trim()
-        : 'ca-app-pub-3940256099942544/6300978111';
+  static BannerAd createBanner({required String adUnitId, required void Function() onLoaded}) {
+    final unit = adUnitId.trim().isNotEmpty ? adUnitId.trim() : 'ca-app-pub-3940256099942544/6300978111';
     return BannerAd(
       adUnitId: unit,
       size: AdSize.banner,
@@ -37,10 +32,7 @@ class AdMobService {
   }) {
     _timer?.cancel();
     if (!enabled || isPlus) return;
-
-    final unit = adUnitId.trim().isNotEmpty
-        ? adUnitId.trim()
-        : 'ca-app-pub-3940256099942544/1033173712';
+    final unit = adUnitId.trim().isNotEmpty ? adUnitId.trim() : 'ca-app-pub-3940256099942544/1033173712';
 
     void loadAd() {
       InterstitialAd.load(

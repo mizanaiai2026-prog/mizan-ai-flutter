@@ -62,10 +62,7 @@ class _LockScreenState extends State<LockScreen> {
                   children: [
                     Container(
                       width: 64, height: 64,
-                      decoration: BoxDecoration(
-                        color: MizanColors.emeraldSoft,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
+                      decoration: BoxDecoration(color: MizanColors.emeraldSoft, borderRadius: BorderRadius.circular(18)),
                       child: const Icon(Icons.fingerprint_rounded, color: MizanColors.emerald, size: 34),
                     ),
                     const SizedBox(height: 18),
@@ -74,18 +71,12 @@ class _LockScreenState extends State<LockScreen> {
                     const Text('افتح التطبيق ببصمتك أو رمزك الاحتياطي.', style: TextStyle(fontSize: 12, color: MizanColors.mutedDark)),
                     const SizedBox(height: 20),
                     SizedBox(
-                      width: double.infinity,
-                      height: 48,
+                      width: double.infinity, height: 48,
                       child: ElevatedButton.icon(
                         onPressed: _tryBiometric,
                         icon: const Icon(Icons.fingerprint_rounded),
                         label: const Text('فتح ببصمة الجهاز', style: TextStyle(fontWeight: FontWeight.w700)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: MizanColors.emerald,
-                          foregroundColor: MizanColors.charcoal,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
+                        style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                       ),
                     ),
                     if (widget.expectedPin.isNotEmpty) ...[
@@ -93,12 +84,8 @@ class _LockScreenState extends State<LockScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: List.generate(4, (i) => Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 7),
-                          width: 11, height: 11,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _pin.length > i ? MizanColors.emerald : Colors.white24,
-                          ),
+                          margin: const EdgeInsets.symmetric(horizontal: 7), width: 11, height: 11,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: _pin.length > i ? MizanColors.emerald : Colors.white24),
                         )),
                       ),
                       const SizedBox(height: 20),

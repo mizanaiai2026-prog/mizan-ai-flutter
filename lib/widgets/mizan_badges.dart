@@ -1,6 +1,19 @@
 import 'package:flutter/material.dart';
 import '../core/theme/mizan_theme.dart';
 
+Widget mizanCard(BuildContext context, {required Widget child, EdgeInsets? padding, Color? borderColor, Color? bg}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return Container(
+    padding: padding ?? const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: bg ?? (isDark ? MizanColors.darkSurface : MizanColors.lightSurface),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: borderColor ?? (isDark ? MizanColors.darkBorder : MizanColors.lightBorder)),
+    ),
+    child: child,
+  );
+}
+
 class BankLogoBadge extends StatelessWidget {
   final String name;
   final String? type;
@@ -24,6 +37,8 @@ class BankLogoBadge extends StatelessWidget {
       bg = const Color(0xFF5C1A52); fg = Colors.white; code = 'QNB';
     } else if (n.contains('القاهرة') || n.contains('bdc')) {
       bg = const Color(0xFFD97706); fg = Colors.white; code = 'BDC';
+    } else if (n.contains('الإسكندرية') || n.contains('alex')) {
+      bg = const Color(0xFF0E7490); fg = Colors.white; code = 'ALEX';
     } else if (n.contains('فودافون') || n.contains('vodafone')) {
       bg = const Color(0xFFE60000); fg = Colors.white; code = 'VF';
     } else if (n.contains('إنستاباي') || n.contains('انستاباي') || n.contains('instapay')) {
@@ -40,8 +55,7 @@ class BankLogoBadge extends StatelessWidget {
     }
 
     return Container(
-      width: 42,
-      height: 42,
+      width: 42, height: 42,
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(13)),
       alignment: Alignment.center,
       child: Text(code, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 11)),
@@ -71,8 +85,7 @@ class SubServiceBadge extends StatelessWidget {
     else if (n.contains('gym') || n.contains('جيم')) { bg = MizanColors.gold; fg = MizanColors.charcoal; code = 'GYM'; }
 
     return Container(
-      width: 36,
-      height: 36,
+      width: 36, height: 36,
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
       alignment: Alignment.center,
       child: Text(code, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 10)),
@@ -98,12 +111,8 @@ class CategoryIconBadge extends StatelessWidget {
     else if (c.contains('بيت') || c.contains('مشتريات')) { icon = Icons.shopping_bag_rounded; accent = const Color(0xFFA78BFA); }
 
     return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: accent.withOpacity(0.14),
-        borderRadius: BorderRadius.circular(13),
-      ),
+      width: 40, height: 40,
+      decoration: BoxDecoration(color: accent.withOpacity(0.14), borderRadius: BorderRadius.circular(13)),
       child: Icon(icon, size: 19, color: accent),
     );
   }

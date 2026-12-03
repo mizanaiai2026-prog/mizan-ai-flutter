@@ -18,15 +18,9 @@ class MizanLogo extends StatelessWidget {
         children: [
           CustomPaint(size: Size(height * 1.23, height), painter: _MizanMarkPainter()),
           const SizedBox(width: 10),
-          Text(
-            isAr ? 'ميزان' : 'Mizan',
-            style: TextStyle(fontSize: height * 0.78, fontWeight: FontWeight.w700, color: textColor, height: 1.0),
-          ),
+          Text(isAr ? 'ميزان' : 'Mizan', style: TextStyle(fontSize: height * 0.78, fontWeight: FontWeight.w700, color: textColor, height: 1.0)),
           const SizedBox(width: 5),
-          Text(
-            'AI',
-            style: TextStyle(fontSize: height * 0.44, fontWeight: FontWeight.w700, color: MizanColors.emerald, letterSpacing: 0.6),
-          ),
+          Text('AI', style: TextStyle(fontSize: height * 0.44, fontWeight: FontWeight.w700, color: MizanColors.emerald, letterSpacing: 0.6)),
         ],
       ),
     );

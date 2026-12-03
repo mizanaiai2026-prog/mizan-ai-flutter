@@ -1,7 +1,7 @@
 name: mizan_ai
-description: Mizan AI — Clear Balance Personal Finance App (Native Flutter - Figma Redesign)
+description: Mizan AI — Clear Balance Personal Finance App (v4 Ultimate Native Flutter)
 publish_to: 'none'
-version: 2.0.0+2
+version: 4.0.0+4
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -19,6 +19,15 @@ dependencies:
   http: ^1.2.2
   intl: any
   image_picker: ^1.1.2
+  speech_to_text: ^7.0.0
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+  pdf: ^3.11.1
+  path_provider: ^2.1.4
+  share_plus: ^10.1.2
+  home_widget: any
+  quick_actions: any
+  sensors_plus: any
 
 dev_dependencies:
   flutter_test:

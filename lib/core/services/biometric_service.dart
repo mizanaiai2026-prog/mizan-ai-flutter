@@ -19,10 +19,7 @@ class BiometricService {
         localizedReason: isAr
             ? 'افتح تطبيق ميزان AI ببصمة الجهاز'
             : 'Unlock Mizan AI with device biometrics',
-        options: const AuthenticationOptions(
-          stickyAuth: true,
-          biometricOnly: true,
-        ),
+        options: const AuthenticationOptions(stickyAuth: true, biometricOnly: true),
       );
     } catch (_) {
       return false;
