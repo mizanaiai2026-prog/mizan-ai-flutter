@@ -1,0 +1,59 @@
+name: Build Mizan AI Native Flutter APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - name: Initialize Android Platform Files (if missing)
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --org com.mizanai --project-name mizan_ai
+          fi
+
+      - name: Configure AndroidManifest (Biometrics, Internet & AdMob App ID)
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "USE_BIOMETRIC" "$MANIFEST"; then
+            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"\/>\n    <uses-permission android:name="android.permission.USE_FINGERPRINT"\/>\n    <application/' "$MANIFEST"
+          fi
+          if ! grep -q "com.google.android.gms.ads.APPLICATION_ID" "$MANIFEST"; then
+            sed -i 's/<\/application>/    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"\/>\n    <\/application>/' "$MANIFEST"
+          fi
+          MAIN_ACT="android/app/src/main/kotlin/com/mizanai/mizan_ai/MainActivity.kt"
+          if [ -f "$MAIN_ACT" ]; then
+            sed -i 's/FlutterActivity/FlutterFragmentActivity/g' "$MAIN_ACT"
+          fi
+
+      - name: Install dependencies & Generate App Icon
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload Mizan AI Native APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mizan-ai-flutter-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
