@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/env.dart';
 import 'core/models/mizan_state.dart';
@@ -11,12 +11,16 @@ import 'screens/login_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AdMobService.initialize();
-  await Supabase.initialize(
-    url: EnvConfig.supabaseUrl,
-    anonKey: EnvConfig.supabaseAnonKey,
-  );
+  try {
+    await Supabase.initialize(
+      url: EnvConfig.supabaseUrl,
+      anonKey: EnvConfig.supabaseAnonKey,
+    );
+  } catch (_) {}
   runApp(const MizanApp());
+  Future.delayed(const Duration(seconds: 2), () {
+    AdMobService.initialize();
+  });
 }
 
 class MizanApp extends StatefulWidget {
@@ -37,11 +41,13 @@ class _MizanAppState extends State<MizanApp> {
   void initState() {
     super.initState();
     _bootstrap();
-    MizanBackend.watchGlobalSettings().listen((rows) {
-      if (rows.isNotEmpty && mounted) {
-        setState(() => _globalSettings = rows.first);
-      }
-    });
+    try {
+      MizanBackend.watchGlobalSettings().listen((rows) {
+        if (rows.isNotEmpty && mounted) {
+          setState(() => _globalSettings = rows.first);
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _bootstrap() async {

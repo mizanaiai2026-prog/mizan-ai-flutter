@@ -1,4 +1,4 @@
-name: Build Mizan AI Native Flutter APK
+﻿name: Build Mizan AI Native Flutter APK
 
 on:
   push:
@@ -12,7 +12,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -21,28 +21,43 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          
           channel: 'stable'
 
-      - name: Initialize Android Platform Files (if missing)
+      - name: Initialize Android Platform Files
         run: |
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --org com.mizanai --project-name mizan_ai
           fi
 
-      - name: Configure AndroidManifest (Biometrics, Internet & AdMob App ID)
+      - name: Configure AndroidManifest, Biometrics & Disable R8 Crash
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "USE_BIOMETRIC" "$MANIFEST"; then
-            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"\/>\n    <uses-permission android:name="android.permission.USE_FINGERPRINT"\/>\n    <application/' "$MANIFEST"
-          fi
-          if ! grep -q "com.google.android.gms.ads.APPLICATION_ID" "$MANIFEST"; then
-            sed -i 's/<\/application>/    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"\/>\n    <\/application>/' "$MANIFEST"
-          fi
-          MAIN_ACT="android/app/src/main/kotlin/com/mizanai/mizan_ai/MainActivity.kt"
-          if [ -f "$MAIN_ACT" ]; then
-            sed -i 's/FlutterActivity/FlutterFragmentActivity/g' "$MAIN_ACT"
-          fi
+          python3 - << 'EOF'
+          import pathlib
+
+          manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          txt = manifest_path.read_text(encoding="utf-8")
+          perms = """    <uses-permission android:name="android.permission.INTERNET"/>
+      <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+      <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
+  """
+          if "USE_BIOMETRIC" not in txt:
+              txt = txt.replace("<application", perms + "<application", 1)
+          admob_meta = '        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>\n    </application>'
+          if "com.google.android.gms.ads.APPLICATION_ID" not in txt:
+              txt = txt.replace("</application>", admob_meta, 1)
+          manifest_path.write_text(txt, encoding="utf-8")
+
+          main_act = pathlib.Path("android/app/src/main/kotlin/com/mizanai/mizan_ai/MainActivity.kt")
+          if main_act.exists():
+              main_act.write_text(main_act.read_text(encoding="utf-8").replace("FlutterActivity", "FlutterFragmentActivity"), encoding="utf-8")
+
+          gradle_kts = pathlib.Path("android/app/build.gradle.kts")
+          if gradle_kts.exists():
+              g = gradle_kts.read_text(encoding="utf-8")
+              if "isMinifyEnabled" not in g:
+                  g = g.replace("release {", "release {\n            isMinifyEnabled = false\n            isShrinkResources = false", 1)
+                  gradle_kts.write_text(g, encoding="utf-8")
+          EOF
 
       - name: Install dependencies & Generate App Icon
         run: |
