@@ -7,7 +7,14 @@ import '../models/mizan_state.dart';
 
 class MizanBackend {
   static SupabaseClient get client => Supabase.instance.client;
-  static User? get currentUser => client.auth.currentUser;
+  static User? get currentUser {
+    try {
+      return client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static const _cacheKey = 'mizan_flutter_cached_state';
 
   static Future<Map<String, dynamic>> fetchGlobalSettings() async {
@@ -95,7 +102,16 @@ class MizanBackend {
         return list.map((e) => Map<String, dynamic>.from(e)).toList();
       }
     } catch (_) {}
-    return [];
+    return [
+      {'name': 'Adobe Creative Cloud', 'nameAr': 'أدوبي كريتيف كلاود', 'amount': 450},
+      {'name': 'ChatGPT Plus', 'nameAr': 'شات جي بي تي بلس', 'amount': 990},
+      {'name': 'Netflix', 'nameAr': 'نتفليكس', 'amount': 165},
+      {'name': 'Spotify', 'nameAr': 'سبوتيفاي', 'amount': 70},
+      {'name': 'Shahid VIP', 'nameAr': 'شاهد VIP', 'amount': 110},
+      {'name': 'YouTube Premium', 'nameAr': 'يوتيوب بريميوم', 'amount': 95},
+      {'name': 'Home Internet', 'nameAr': 'إنترنت منزلي', 'amount': 350},
+      {'name': 'Gym', 'nameAr': 'اشتراك الجيم', 'amount': 600},
+    ];
   }
 
   static Future<String> askAiAdvisor({

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/env.dart';
 import 'core/models/mizan_state.dart';
@@ -8,6 +8,7 @@ import 'core/theme/mizan_theme.dart';
 import 'screens/home_shell.dart';
 import 'screens/lock_screen.dart';
 import 'screens/login_screen.dart';
+import 'widgets/mizan_logo.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,7 @@ class _MizanAppState extends State<MizanApp> {
     final profile = await MizanBackend.fetchProfile();
     final data = await MizanBackend.loadAppData();
     final lockOn = data['settings']?['appLockEnabled'] == true && MizanBackend.currentUser != null;
+    await Future.delayed(const Duration(milliseconds: 500));
     if (mounted) {
       setState(() {
         _globalSettings = settings;
@@ -74,34 +76,74 @@ class _MizanAppState extends State<MizanApp> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = (_appData['settings']?['theme'] ?? 'dark') == 'dark';
+    final s = Map<String, dynamic>.from(_appData['settings'] ?? {});
+    final isDark = (s['theme'] ?? 'dark') == 'dark';
+    final isAr = (s['lang'] ?? 'ar') == 'ar';
     final loggedIn = MizanBackend.currentUser != null;
     final inMaintenance = _globalSettings['maintenance_mode'] == true && (_profile?['role'] != 'admin');
     final suspended = _profile?['account_status'] == 'banned' || _profile?['account_status'] == 'suspended';
 
     Widget home;
     if (_loading) {
-      home = const Scaffold(backgroundColor: MizanColors.charcoal, body: Center(child: CircularProgressIndicator(color: MizanColors.emerald)));
+      home = Scaffold(
+        backgroundColor: MizanColors.charcoal,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              MizanLogo(height: 36, isDark: true, isAr: true),
+              SizedBox(height: 14),
+              Text('فلوسك أوضح، قراراتك أهدى.', style: TextStyle(fontSize: 13, color: MizanColors.mutedDark)),
+              SizedBox(height: 6),
+              Text('توازن واضح', style: TextStyle(fontSize: 11, color: MizanColors.emerald, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      );
     } else if (inMaintenance) {
-      home = const Scaffold(backgroundColor: MizanColors.charcoal, body: Center(child: Text('بنرتّب لك تجربة أفضل.\nالتطبيق في صيانة مؤقتة.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600))));
+      home = const Scaffold(
+        backgroundColor: MizanColors.charcoal,
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('بنرتّب لك تجربة أفضل.\nالتطبيق في صيانة مؤقتة.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+          ),
+        ),
+      );
     } else if (!loggedIn) {
       home = LoginScreen(onSuccess: _bootstrap);
     } else if (suspended) {
-      home = const Scaffold(backgroundColor: MizanColors.charcoal, body: Center(child: Text('حسابك موقوف مؤقتاً.\nتواصل مع الدعم.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600))));
+      home = const Scaffold(
+        backgroundColor: MizanColors.charcoal,
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('حسابك موقوف مؤقتاً.\nتواصل مع الدعم.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+          ),
+        ),
+      );
     } else if (_locked) {
       home = LockScreen(
         userName: (_profile?['full_name'] ?? 'عمر').toString().split(' ').first,
-        expectedPin: (_appData['settings']?['appPin'] ?? '').toString(),
+        expectedPin: (s['appPin'] ?? '').toString(),
         onUnlocked: () => setState(() => _locked = false),
       );
     } else {
       home = HomeShell(
         isDark: isDark,
+        isAr: isAr,
         onToggleTheme: () {
           final next = Map<String, dynamic>.from(_appData);
-          final s = Map<String, dynamic>.from(next['settings'] ?? {});
-          s['theme'] = isDark ? 'light' : 'dark';
-          next['settings'] = s;
+          final ns = Map<String, dynamic>.from(next['settings'] ?? {});
+          ns['theme'] = isDark ? 'light' : 'dark';
+          next['settings'] = ns;
+          _saveData(next);
+        },
+        onToggleLang: () {
+          final next = Map<String, dynamic>.from(_appData);
+          final ns = Map<String, dynamic>.from(next['settings'] ?? {});
+          ns['lang'] = isAr ? 'en' : 'ar';
+          next['settings'] = ns;
           _saveData(next);
         },
         globalSettings: _globalSettings,

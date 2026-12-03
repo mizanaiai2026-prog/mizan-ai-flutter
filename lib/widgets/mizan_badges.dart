@@ -10,9 +10,9 @@ class BankLogoBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = name.toLowerCase();
-    Color bg = MizanColors.emerald.withOpacity(0.15);
+    Color bg = MizanColors.emeraldSoft;
     Color fg = MizanColors.emerald;
-    String code = 'EGP';
+    String code = 'CASH';
 
     if (n.contains('الأهلي') || n.contains('الاهلي') || n.contains('nbe')) {
       bg = const Color(0xFF006B3F); fg = const Color(0xFFF5C542); code = 'NBE';
@@ -40,9 +40,9 @@ class BankLogoBadge extends StatelessWidget {
     }
 
     return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(13)),
       alignment: Alignment.center,
       child: Text(code, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 11)),
     );
@@ -56,26 +56,55 @@ class SubServiceBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = name.toLowerCase();
-    Color bg = MizanColors.emerald.withOpacity(0.15);
+    Color bg = MizanColors.emeraldSoft;
     Color fg = MizanColors.emerald;
     String code = 'SUB';
 
-    if (n.contains('adobe')) { bg = const Color(0xFFFF0000); fg = Colors.white; code = 'Ai'; }
-    else if (n.contains('chatgpt')) { bg = const Color(0xFF10A37F); fg = Colors.white; code = 'GPT'; }
-    else if (n.contains('netflix')) { bg = const Color(0xFFE50914); fg = Colors.white; code = 'N'; }
+    if (n.contains('adobe') || n.contains('أدوبي')) { bg = const Color(0xFFFF0000); fg = Colors.white; code = 'Ai'; }
+    else if (n.contains('chatgpt') || n.contains('شات')) { bg = const Color(0xFF10A37F); fg = Colors.white; code = 'GPT'; }
+    else if (n.contains('netflix') || n.contains('نتفليكس')) { bg = const Color(0xFFE50914); fg = Colors.white; code = 'N'; }
     else if (n.contains('google')) { bg = const Color(0xFF4285F4); fg = Colors.white; code = 'G1'; }
-    else if (n.contains('youtube')) { bg = const Color(0xFFFF0000); fg = Colors.white; code = 'YT'; }
-    else if (n.contains('spotify')) { bg = const Color(0xFF1DB954); fg = MizanColors.charcoal; code = 'SP'; }
+    else if (n.contains('youtube') || n.contains('يوتيوب')) { bg = const Color(0xFFFF0000); fg = Colors.white; code = 'YT'; }
+    else if (n.contains('spotify') || n.contains('سبوتيفاي')) { bg = const Color(0xFF1DB954); fg = MizanColors.charcoal; code = 'SP'; }
     else if (n.contains('shahid') || n.contains('شاهد')) { bg = const Color(0xFF00C853); fg = MizanColors.charcoal; code = 'SH'; }
     else if (n.contains('internet') || n.contains('إنترنت')) { bg = MizanColors.royalBlue; fg = Colors.white; code = 'WiFi'; }
     else if (n.contains('gym') || n.contains('جيم')) { bg = MizanColors.gold; fg = MizanColors.charcoal; code = 'GYM'; }
 
     return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
       alignment: Alignment.center,
       child: Text(code, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 10)),
+    );
+  }
+}
+
+class CategoryIconBadge extends StatelessWidget {
+  final String category;
+  final bool isIncome;
+  const CategoryIconBadge({super.key, required this.category, this.isIncome = false});
+
+  @override
+  Widget build(BuildContext context) {
+    IconData icon = isIncome ? Icons.arrow_downward_rounded : Icons.receipt_long_rounded;
+    Color accent = isIncome ? MizanColors.emerald : MizanColors.mutedDark;
+    final c = category.toLowerCase();
+    if (c.contains('قهوة') || c.contains('coffee')) { icon = Icons.coffee_rounded; accent = MizanColors.gold; }
+    else if (c.contains('أكل') || c.contains('غدا') || c.contains('food')) { icon = Icons.restaurant_rounded; accent = const Color(0xFFF59E0B); }
+    else if (c.contains('مواصلات') || c.contains('transport')) { icon = Icons.directions_car_rounded; accent = MizanColors.royalBlue; }
+    else if (c.contains('مرتب') || c.contains('راتب') || c.contains('salary')) { icon = Icons.account_balance_rounded; accent = MizanColors.emerald; }
+    else if (c.contains('إنترنت') || c.contains('فواتير')) { icon = Icons.wifi_rounded; accent = const Color(0xFF38BDF8); }
+    else if (c.contains('بيت') || c.contains('مشتريات')) { icon = Icons.shopping_bag_rounded; accent = const Color(0xFFA78BFA); }
+
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: accent.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Icon(icon, size: 19, color: accent),
     );
   }
 }

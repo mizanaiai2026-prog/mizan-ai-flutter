@@ -1,4 +1,4 @@
-﻿name: Build Mizan AI Native Flutter APK
+name: Build Mizan AI Native Flutter APK
 
 on:
   push:
@@ -42,6 +42,7 @@ jobs:
           admob_meta = "        <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-3940256099942544~3347511713\"/>\n    </application>"
           if "com.google.android.gms.ads.APPLICATION_ID" not in txt:
               txt = txt.replace("</application>", admob_meta, 1)
+          txt = txt.replace("android:label=\"mizan_ai\"", "android:label=\"Mizan AI\"")
           manifest_path.write_text(txt, encoding="utf-8")
 
           main_act = pathlib.Path("android/app/src/main/kotlin/com/mizanai/mizan_ai/MainActivity.kt")

@@ -43,8 +43,6 @@ class MizanState {
         'lastSalaryConfirmedMonth': '',
         'appLockEnabled': false,
         'appPin': '',
-        'notifDailyReminder': true,
-        'notifBillsReminder': true,
       },
     };
   }
@@ -70,6 +68,18 @@ class MizanState {
     return sum;
   }
 
+  static double monthlyIncomeActual(Map<String, dynamic> data) {
+    final txs = (data['transactions'] as List?) ?? [];
+    final ym = DateTime.now().toIso8601String().substring(0, 7);
+    double sum = 0;
+    for (final t in txs) {
+      if (t['type'] == 'income' && (t['date'] ?? '').toString().startsWith(ym)) {
+        sum += (num.tryParse('${t['amount'] ?? 0}') ?? 0).toDouble();
+      }
+    }
+    return sum;
+  }
+
   static double safeToSpend(Map<String, dynamic> data) {
     final bal = totalBalance(data);
     final settings = (data['settings'] as Map?) ?? {};
@@ -84,5 +94,14 @@ class MizanState {
       commitments += (num.tryParse('${s['amount'] ?? 0}') ?? 0).toDouble();
     }
     return (bal - reserved - commitments).clamp(0, double.infinity);
+  }
+
+  static int balanceScore(Map<String, dynamic> data) {
+    final bal = totalBalance(data);
+    final exp = monthlyExpenses(data);
+    if (bal <= 0 && exp <= 0) return 78;
+    if (bal <= 0) return 35;
+    final ratio = exp / (bal + exp);
+    return ((1 - ratio) * 100).round().clamp(20, 99);
   }
 }
