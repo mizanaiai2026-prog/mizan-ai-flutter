@@ -31,18 +31,15 @@ jobs:
 
       - name: Configure AndroidManifest, Biometrics & Disable R8 Crash
         run: |
-          python3 - << 'EOF'
+          python3 -c '
           import pathlib
 
           manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           txt = manifest_path.read_text(encoding="utf-8")
-          perms = """    <uses-permission android:name="android.permission.INTERNET"/>
-      <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-      <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
-  """
+          perms = "    <uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n    <uses-permission android:name=\"android.permission.USE_FINGERPRINT\"/>\n"
           if "USE_BIOMETRIC" not in txt:
               txt = txt.replace("<application", perms + "<application", 1)
-          admob_meta = '        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>\n    </application>'
+          admob_meta = "        <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-3940256099942544~3347511713\"/>\n    </application>"
           if "com.google.android.gms.ads.APPLICATION_ID" not in txt:
               txt = txt.replace("</application>", admob_meta, 1)
           manifest_path.write_text(txt, encoding="utf-8")
@@ -57,7 +54,7 @@ jobs:
               if "isMinifyEnabled" not in g:
                   g = g.replace("release {", "release {\n            isMinifyEnabled = false\n            isShrinkResources = false", 1)
                   gradle_kts.write_text(g, encoding="utf-8")
-          EOF
+          '
 
       - name: Install dependencies & Generate App Icon
         run: |
