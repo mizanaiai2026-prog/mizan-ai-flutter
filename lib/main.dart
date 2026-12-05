@@ -147,7 +147,26 @@ class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
       final msg = (_globalSettings['maintenance_message'] ?? (isAr ? 'بنرتّب لك تجربة أفضل.\nالتطبيق في صيانة مؤقتة.' : 'We are improving your experience.\nApp is under brief maintenance.')).toString();
       home = Scaffold(body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)))));
     } else if (forceUpdate) {
-      home = Scaffold(body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(isAr ? 'تحديث مهم متاح الآن!\nيرجى تحميل أحدث إصدار من ميزان AI للمتابعة.' : 'Important update available!\nPlease update Mizan AI to continue.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)))));
+      final updateUrl = (_globalSettings['force_update_url'] ?? '').toString().trim();
+      home = Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.system_update_rounded, size: 54, color: MizanColors.emerald),
+                const SizedBox(height: 16),
+                Text(isAr ? 'تحديث مهم متاح الآن!\nيرجى تحميل أحدث إصدار من ميزان AI للمتابعة.' : 'Important update available!\nPlease update Mizan AI to continue.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                if (updateUrl.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  SelectableText(updateUrl, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: MizanColors.emerald)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
     } else if (!loggedIn) {
       home = LoginScreen(onSuccess: _bootstrapOfflineFirst, allowSignups: _globalSettings['allow_new_signups'] != false);
     } else if (suspended) {

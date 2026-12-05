@@ -384,6 +384,18 @@ class AboutLegalScreen extends StatelessWidget {
                 Text(policyText, style: const TextStyle(fontSize: 12.5, height: 1.7)),
                 const Divider(height: 24),
                 Text('${ar ? 'التواصل والدعم' : 'Support'}: $support', style: const TextStyle(fontSize: 12, color: MizanColors.emerald, fontWeight: FontWeight.w600)),
+                if ((globalSettings['support_whatsapp'] ?? '').toString().trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text('${ar ? 'واتساب الدعم' : 'WhatsApp Support'}: ${globalSettings['support_whatsapp']}', style: const TextStyle(fontSize: 12, color: MizanColors.emerald, fontWeight: FontWeight.w600)),
+                ],
+                if ((globalSettings['privacy_policy_url'] ?? '').toString().trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  SelectableText('${ar ? 'رابط سياسة الخصوصية' : 'Privacy Policy URL'}: ${globalSettings['privacy_policy_url']}', style: const TextStyle(fontSize: 11, color: MizanColors.royalBlue)),
+                ],
+                if ((globalSettings['terms_url'] ?? '').toString().trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  SelectableText('${ar ? 'رابط الشروط والأحكام' : 'Terms URL'}: ${globalSettings['terms_url']}', style: const TextStyle(fontSize: 11, color: MizanColors.royalBlue)),
+                ],
               ],
             ),
           ),

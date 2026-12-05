@@ -470,6 +470,14 @@ class _HomeShellState extends State<HomeShell> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
+          if ((widget.globalSettings['announcement_text'] ?? '').toString().trim().isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: MizanColors.goldBg, borderRadius: BorderRadius.circular(14), border: Border.all(color: MizanColors.gold.withOpacity(0.45))),
+              child: Row(children: [const Icon(Icons.notifications_active_outlined, size: 18, color: MizanColors.gold), const SizedBox(width: 8), Expanded(child: Text('${widget.globalSettings['announcement_text']}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.white)))]),
+            ),
+
           if (widget.adminNotifications.isNotEmpty)
             Container(
               margin: const EdgeInsets.only(bottom: 10),
@@ -920,7 +928,14 @@ class _HomeShellState extends State<HomeShell> {
     final country = (widget.profile?['country'] ?? 'مصر').toString();
     final gs = widget.globalSettings;
     final cards = <(String, String, IconData, Color, VoidCallback)>[
-      (_ar ? 'التحليلات والميزانية' : 'Analytics & Budgets', _ar ? 'رسوم بيانية وتقويم حراري' : 'Charts, heatmap & limits', Icons.pie_chart_rounded, MizanColors.royalBlue, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnalyticsScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
+      if (MizanState.isFeatureOn(gs, 'travel_budgets'))
+        (_ar ? 'التحليلات والميزانية' : 'Analytics & Budgets', _ar ? 'رسوم بيانية وتقويم حراري' : 'Charts, heatmap & limits', Icons.pie_chart_rounded, MizanColors.royalBlue, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnalyticsScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
+      if (MizanState.isFeatureOn(gs, 'referrals'))
+        (_ar ? 'دعوة الأصدقاء' : 'Referrals', _ar ? 'اكسب ${gs['referral_reward_days'] ?? 7} أيام Plus مجاناً' : 'Earn ${gs['referral_reward_days'] ?? 7} free Plus days', Icons.card_giftcard_rounded, MizanColors.emerald, () {
+          final code = (widget.profile?['referral_code'] ?? 'MIZAN').toString();
+          final days = gs['referral_reward_days'] ?? 7;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_ar ? 'كود دعوتك: $code — شاركه واكسب $days أيام Plus!' : 'Your referral code: $code — earn $days free Plus days!')));
+        }),
       (_ar ? 'محفظة الذهب والعملات' : 'Gold & FX Assets', _ar ? 'قيمة أصولك وربحك لحظياً' : 'Live gold & FX value', Icons.layers_rounded, MizanColors.gold, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AssetsPortfolioScreen(isAr: _ar, data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
       if (MizanState.isFeatureOn(gs, 'wallets'))
         (_ar ? 'المحافظ والتحويل' : 'Wallets', _ar ? 'البنوك والتحويل الداخلي' : 'Banks & transfers', Icons.account_balance_wallet_rounded, MizanColors.emerald, () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletsScreen(isAr: _ar, data: widget.appData, onSave: widget.onSaveData)))),

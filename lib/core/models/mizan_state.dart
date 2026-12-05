@@ -72,6 +72,15 @@ class MizanState {
   }
 
   static bool isFeatureOn(Map<String, dynamic> globalSettings, String key) {
+    if ((key == 'ai_advisor' || key == 'voice_entry' || key == 'receipt_ocr') && globalSettings['ai_enabled_global'] == false) {
+      return false;
+    }
+    if (key == 'live_rates' && globalSettings['live_rates_enabled'] == false) {
+      return false;
+    }
+    if (key == 'referrals' && globalSettings['referrals_enabled'] == false) {
+      return false;
+    }
     final flags = globalSettings['feature_flags'];
     if (flags is Map && flags.containsKey(key)) return flags[key] != false;
     return true;
