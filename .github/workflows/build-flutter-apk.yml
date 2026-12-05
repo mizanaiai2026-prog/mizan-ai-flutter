@@ -29,12 +29,11 @@ jobs:
             flutter create . --platforms=android --org com.mizanai --project-name mizan_ai
           fi
 
-      - name: Configure AndroidManifest, Home Widget, Desugaring, Biometrics & Disable R8
+      - name: Configure AndroidManifest, 2 Home Widgets, Notifications, Biometrics & Disable R8
         run: |
           python3 -c '
           import pathlib
 
-          # 1. AndroidManifest.xml
           manifest_path = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           txt = manifest_path.read_text(encoding="utf-8")
           perms = (
@@ -44,20 +43,28 @@ jobs:
               "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n"
               "    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n"
               "    <uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\"/>\n"
+              "    <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\"/>\n"
+              "    <uses-permission android:name=\"android.permission.VIBRATE\"/>\n"
           )
           if "USE_BIOMETRIC" not in txt:
               txt = txt.replace("<application", perms + "<application", 1)
 
-          widget_receiver = (
-              "        <receiver android:name=\".MizanWidgetProvider\" android:exported=\"true\">\n"
+          widgets_xml = (
+              "        <receiver android:name=\".MizanWidgetProvider\" android:exported=\"true\" android:label=\"Mizan AI - Balance\">\n"
               "            <intent-filter>\n"
               "                <action android:name=\"android.appwidget.action.APPWIDGET_UPDATE\" />\n"
               "            </intent-filter>\n"
               "            <meta-data android:name=\"android.appwidget.provider\" android:resource=\"@xml/mizan_widget_info\" />\n"
               "        </receiver>\n"
+              "        <receiver android:name=\".MizanRecentWidgetProvider\" android:exported=\"true\" android:label=\"Mizan AI - Balance &amp; Recent\">\n"
+              "            <intent-filter>\n"
+              "                <action android:name=\"android.appwidget.action.APPWIDGET_UPDATE\" />\n"
+              "            </intent-filter>\n"
+              "            <meta-data android:name=\"android.appwidget.provider\" android:resource=\"@xml/mizan_recent_widget_info\" />\n"
+              "        </receiver>\n"
           )
           if "MizanWidgetProvider" not in txt:
-              txt = txt.replace("</application>", widget_receiver + "    </application>", 1)
+              txt = txt.replace("</application>", widgets_xml + "    </application>", 1)
 
           admob_meta = "        <meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-3940256099942544~3347511713\"/>\n    </application>"
           if "com.google.android.gms.ads.APPLICATION_ID" not in txt:
@@ -66,14 +73,13 @@ jobs:
           txt = txt.replace("android:label=\"mizan_ai\"", "android:label=\"Mizan AI\"")
           manifest_path.write_text(txt, encoding="utf-8")
 
-          # 2. MainActivity -> FlutterFragmentActivity (Biometrics)
           kt_dir = pathlib.Path("android/app/src/main/kotlin/com/mizanai/mizan_ai")
           main_act = kt_dir / "MainActivity.kt"
           if main_act.exists():
               main_act.write_text(main_act.read_text(encoding="utf-8").replace("FlutterActivity", "FlutterFragmentActivity"), encoding="utf-8")
 
-          # 3. Android Home Screen Widget Kotlin Provider
           kt_dir.mkdir(parents=True, exist_ok=True)
+          # Widget 1: Compact Balance & Streak
           (kt_dir / "MizanWidgetProvider.kt").write_text(
               "package com.mizanai.mizan_ai\n\n"
               "import android.app.PendingIntent\n"
@@ -86,7 +92,7 @@ jobs:
               "    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {\n"
               "        val prefs = context.getSharedPreferences(\"HomeWidgetPreferences\", Context.MODE_PRIVATE)\n"
               "        val safeAmt = prefs.getString(\"safe_to_spend\", \"0 EGP\") ?: \"0 EGP\"\n"
-              "        val streak = prefs.getString(\"streak_text\", \"ميزان AI\") ?: \"ميزان AI\"\n"
+              "        val streak = prefs.getString(\"streak_text\", \"Mizan AI\") ?: \"Mizan AI\"\n"
               "        for (widgetId in appWidgetIds) {\n"
               "            val views = RemoteViews(context.packageName, R.layout.mizan_widget_layout)\n"
               "            views.setTextViewText(R.id.widget_safe_amount, safeAmt)\n"
@@ -101,7 +107,40 @@ jobs:
               encoding="utf-8"
           )
 
-          # 4. Widget Layout XML & Info XML
+          # Widget 2: Large Balance + Last 3 Transactions
+          (kt_dir / "MizanRecentWidgetProvider.kt").write_text(
+              "package com.mizanai.mizan_ai\n\n"
+              "import android.app.PendingIntent\n"
+              "import android.appwidget.AppWidgetManager\n"
+              "import android.appwidget.AppWidgetProvider\n"
+              "import android.content.Context\n"
+              "import android.content.Intent\n"
+              "import android.widget.RemoteViews\n\n"
+              "class MizanRecentWidgetProvider : AppWidgetProvider() {\n"
+              "    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {\n"
+              "        val prefs = context.getSharedPreferences(\"HomeWidgetPreferences\", Context.MODE_PRIVATE)\n"
+              "        val safeAmt = prefs.getString(\"safe_to_spend\", \"0 EGP\") ?: \"0 EGP\"\n"
+              "        val totalBal = prefs.getString(\"total_balance\", \"0 EGP\") ?: \"0 EGP\"\n"
+              "        val tx1 = prefs.getString(\"recent_tx_1\", \"—\") ?: \"—\"\n"
+              "        val tx2 = prefs.getString(\"recent_tx_2\", \"\") ?: \"\"\n"
+              "        val tx3 = prefs.getString(\"recent_tx_3\", \"\") ?: \"\"\n"
+              "        for (widgetId in appWidgetIds) {\n"
+              "            val views = RemoteViews(context.packageName, R.layout.mizan_recent_widget_layout)\n"
+              "            views.setTextViewText(R.id.rw_safe_amount, safeAmt)\n"
+              "            views.setTextViewText(R.id.rw_total_balance, totalBal)\n"
+              "            views.setTextViewText(R.id.rw_tx1, tx1)\n"
+              "            views.setTextViewText(R.id.rw_tx2, tx2)\n"
+              "            views.setTextViewText(R.id.rw_tx3, tx3)\n"
+              "            val intent = Intent(context, MainActivity::class.java)\n"
+              "            val pending = PendingIntent.getActivity(context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)\n"
+              "            views.setOnClickPendingIntent(R.id.rw_root, pending)\n"
+              "            appWidgetManager.updateAppWidget(widgetId, views)\n"
+              "        }\n"
+              "    }\n"
+              "}\n",
+              encoding="utf-8"
+          )
+
           layout_dir = pathlib.Path("android/app/src/main/res/layout")
           layout_dir.mkdir(parents=True, exist_ok=True)
           (layout_dir / "mizan_widget_layout.xml").write_text(
@@ -113,30 +152,28 @@ jobs:
               "    android:orientation=\"vertical\"\n"
               "    android:padding=\"14dp\"\n"
               "    android:background=\"#111C2D\">\n"
-              "    <TextView\n"
-              "        android:id=\"@+id/widget_title\"\n"
-              "        android:layout_width=\"wrap_content\"\n"
-              "        android:layout_height=\"wrap_content\"\n"
-              "        android:text=\"المتاح للصرف بأمان · ميزان AI\"\n"
-              "        android:textColor=\"#8B99AE\"\n"
-              "        android:textSize=\"11sp\" />\n"
-              "    <TextView\n"
-              "        android:id=\"@+id/widget_safe_amount\"\n"
-              "        android:layout_width=\"wrap_content\"\n"
-              "        android:layout_height=\"wrap_content\"\n"
-              "        android:layout_marginTop=\"6dp\"\n"
-              "        android:text=\"0 EGP\"\n"
-              "        android:textColor=\"#10B981\"\n"
-              "        android:textSize=\"22sp\"\n"
-              "        android:textStyle=\"bold\" />\n"
-              "    <TextView\n"
-              "        android:id=\"@+id/widget_streak\"\n"
-              "        android:layout_width=\"wrap_content\"\n"
-              "        android:layout_height=\"wrap_content\"\n"
-              "        android:layout_marginTop=\"4dp\"\n"
-              "        android:text=\"اضغط لإضافة مصروف سريع\"\n"
-              "        android:textColor=\"#E5C07B\"\n"
-              "        android:textSize=\"11sp\" />\n"
+              "    <TextView android:id=\"@+id/widget_title\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"المتاح للصرف بأمان · ميزان AI\" android:textColor=\"#8B99AE\" android:textSize=\"11sp\" />\n"
+              "    <TextView android:id=\"@+id/widget_safe_amount\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"6dp\" android:text=\"0 EGP\" android:textColor=\"#10B981\" android:textSize=\"22sp\" android:textStyle=\"bold\" />\n"
+              "    <TextView android:id=\"@+id/widget_streak\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"4dp\" android:text=\"اضغط لإضافة مصروف سريع\" android:textColor=\"#E5C07B\" android:textSize=\"11sp\" />\n"
+              "</LinearLayout>\n",
+              encoding="utf-8"
+          )
+
+          (layout_dir / "mizan_recent_widget_layout.xml").write_text(
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+              "<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n"
+              "    android:id=\"@+id/rw_root\"\n"
+              "    android:layout_width=\"match_parent\"\n"
+              "    android:layout_height=\"match_parent\"\n"
+              "    android:orientation=\"vertical\"\n"
+              "    android:padding=\"14dp\"\n"
+              "    android:background=\"#0B0F14\">\n"
+              "    <TextView android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"ميزان AI · الرصيد وآخر المعاملات\" android:textColor=\"#8B99AE\" android:textSize=\"11sp\" />\n"
+              "    <TextView android:id=\"@+id/rw_safe_amount\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"4dp\" android:text=\"0 EGP\" android:textColor=\"#10B981\" android:textSize=\"20sp\" android:textStyle=\"bold\" />\n"
+              "    <TextView android:id=\"@+id/rw_total_balance\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"الإجمالي: 0 EGP\" android:textColor=\"#E5C07B\" android:textSize=\"11sp\" />\n"
+              "    <TextView android:id=\"@+id/rw_tx1\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"8dp\" android:text=\"—\" android:textColor=\"#F8FAFC\" android:textSize=\"11sp\" android:maxLines=\"1\" />\n"
+              "    <TextView android:id=\"@+id/rw_tx2\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"3dp\" android:text=\"\" android:textColor=\"#CBD5E1\" android:textSize=\"11sp\" android:maxLines=\"1\" />\n"
+              "    <TextView android:id=\"@+id/rw_tx3\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"3dp\" android:text=\"\" android:textColor=\"#94A3B8\" android:textSize=\"11sp\" android:maxLines=\"1\" />\n"
               "</LinearLayout>\n",
               encoding="utf-8"
           )
@@ -146,16 +183,18 @@ jobs:
           (xml_dir / "mizan_widget_info.xml").write_text(
               "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
               "<appwidget-provider xmlns:android=\"http://schemas.android.com/apk/res/android\"\n"
-              "    android:minWidth=\"180dp\"\n"
-              "    android:minHeight=\"72dp\"\n"
-              "    android:updatePeriodMillis=\"1800000\"\n"
-              "    android:initialLayout=\"@layout/mizan_widget_layout\"\n"
-              "    android:resizeMode=\"horizontal|vertical\"\n"
-              "    android:widgetCategory=\"home_screen\" />\n",
+              "    android:minWidth=\"180dp\" android:minHeight=\"72dp\" android:updatePeriodMillis=\"1800000\"\n"
+              "    android:initialLayout=\"@layout/mizan_widget_layout\" android:resizeMode=\"horizontal|vertical\" android:widgetCategory=\"home_screen\" />\n",
+              encoding="utf-8"
+          )
+          (xml_dir / "mizan_recent_widget_info.xml").write_text(
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+              "<appwidget-provider xmlns:android=\"http://schemas.android.com/apk/res/android\"\n"
+              "    android:minWidth=\"250dp\" android:minHeight=\"130dp\" android:updatePeriodMillis=\"1800000\"\n"
+              "    android:initialLayout=\"@layout/mizan_recent_widget_layout\" android:resizeMode=\"horizontal|vertical\" android:widgetCategory=\"home_screen\" />\n",
               encoding="utf-8"
           )
 
-          # 5. build.gradle.kts (Desugaring + Disable R8)
           gradle_kts = pathlib.Path("android/app/build.gradle.kts")
           if gradle_kts.exists():
               g = gradle_kts.read_text(encoding="utf-8")

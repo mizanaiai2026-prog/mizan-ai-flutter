@@ -3,14 +3,15 @@ import '../core/theme/mizan_theme.dart';
 
 class MizanLogo extends StatelessWidget {
   final double height;
-  final bool isDark;
+  final bool? isDark;
   final bool isAr;
 
-  const MizanLogo({super.key, this.height = 30, this.isDark = true, this.isAr = true});
+  const MizanLogo({super.key, this.height = 30, this.isDark, this.isAr = true});
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isDark ? Colors.white : MizanColors.charcoal;
+    final dark = isDark ?? (Theme.of(context).brightness == Brightness.dark);
+    final textColor = dark ? Colors.white : MizanColors.textLight;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Row(

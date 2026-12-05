@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,8 @@ class HomeShell extends StatefulWidget {
   final Map<String, dynamic>? profile;
   final Map<String, dynamic> appData;
   final bool hasPendingSync;
+  final String? localAvatarPath;
+  final ValueChanged<String> onAvatarChanged;
   final Future<void> Function(Map<String, dynamic>, {Map<String, dynamic>? profilePatch}) onSaveData;
   final VoidCallback onRefreshProfile;
   final VoidCallback onSignedOut;
@@ -43,6 +46,8 @@ class HomeShell extends StatefulWidget {
     required this.profile,
     required this.appData,
     required this.hasPendingSync,
+    required this.localAvatarPath,
+    required this.onAvatarChanged,
     required this.onSaveData,
     required this.onRefreshProfile,
     required this.onSignedOut,
@@ -68,6 +73,26 @@ class _HomeShellState extends State<HomeShell> {
 
   StreamSubscription<UserAccelerometerEvent>? _shakeSub;
   DateTime _lastShake = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _tipTimer;
+  int _tipIndex = 0;
+
+  static const _tipsAr = [
+    ('مساحة صغيرة، فرق واضح', 'سجّل مصاريفك أول بأول، وخلي ميزان يحسبلك المتاح للصرف بأمان بدون توتر.'),
+    ('قاعدة الـ 24 ساعة', 'قبل أي شراء غير ضروري، استنى 24 ساعة — هتكتشف إن نص المشتريات مش محتاجها.'),
+    ('ادفع لنفسك أولاً', 'احجز مبلغ الادخار أول ما المرتب ينزل قبل ما تبدأ تصرف باقي الشهر.'),
+    ('راقب المصاريف الصغيرة', 'القهوة والدليفري اليومي بيتجمعوا آخر السنة لمبلغ كبير — راقبهم من التحليلات.'),
+    ('تحدي يوم بدون صرف', 'جرّب تعمل يومين في الأسبوع بدون أي مصاريف وشوف الفرق في رصيدك.'),
+    ('الأمان بالبصمة والهزّة', 'هزّ الموبايل هزّة خفيفة في أي وقت لتضبيب أرصدتك فوراً قدام أي حد.'),
+  ];
+
+  static const _tipsEn = [
+    ('Small room. Real clarity.', 'Log spending as you go and let Mizan keep your Safe-to-Spend balance crystal clear.'),
+    ('The 24-Hour Rule', 'Wait 24 hours before any impulse purchase — half the time you will realize you do not need it.'),
+    ('Pay Yourself First', 'Set aside your monthly savings goal the moment your salary arrives.'),
+    ('Watch Silent Leaks', 'Daily coffee and delivery add up fast over a year — check Analytics to spot them.'),
+    ('No-Spend Day Challenge', 'Aim for two zero-spend days a week and watch your savings grow effortlessly.'),
+    ('Shake to Blur', 'Gently shake your phone anytime to blur your balances instantly in public.'),
+  ];
 
   bool get _isPlus => MizanState.isPlusUser(widget.profile);
   String get _cur => (widget.appData['settings']?['baseCurrency'] ?? 'EGP').toString();
@@ -80,21 +105,19 @@ class _HomeShellState extends State<HomeShell> {
     _refreshRates();
     _initQuickActions();
     _initShakeToHide();
+    _tipTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (mounted) setState(() => _tipIndex = (_tipIndex + 1) % _tipsAr.length);
+    });
   }
 
-  /// 1. Native App Shortcuts (Long-press Mizan AI icon on phone home screen)
   void _initQuickActions() {
     try {
       const quickActions = QuickActions();
       quickActions.initialize((shortcutType) {
         if (!mounted) return;
-        if (shortcutType == 'action_add_expense') {
-          _openAddSheet(startInAi: false);
-        } else if (shortcutType == 'action_ai_scan') {
-          _openAddSheet(startInAi: true);
-        } else if (shortcutType == 'action_advisor') {
-          setState(() => _tabIndex = 2);
-        }
+        if (shortcutType == 'action_add_expense') _openAddSheet(startInAi: false);
+        else if (shortcutType == 'action_ai_scan') _openAddSheet(startInAi: true);
+        else if (shortcutType == 'action_advisor') setState(() => _tabIndex = 2);
       });
       quickActions.setShortcutItems(const <ShortcutItem>[
         ShortcutItem(type: 'action_add_expense', localizedTitle: 'إضافة مصروف', icon: 'ic_launcher'),
@@ -104,7 +127,6 @@ class _HomeShellState extends State<HomeShell> {
     } catch (_) {}
   }
 
-  /// 2. Shake-to-Hide Balances (Sensors)
   void _initShakeToHide() {
     try {
       _shakeSub = userAccelerometerEventStream().listen((event) {
@@ -115,12 +137,6 @@ class _HomeShellState extends State<HomeShell> {
           _lastShake = DateTime.now();
           HapticFeedback.mediumImpact();
           setState(() => _hideBalances = !_hideBalances);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              duration: const Duration(seconds: 1),
-              content: Text(_hideBalances ? 'تم إخفاء الأرصدة بهزّ الموبايل 🔒' : 'تم إظهار الأرصدة 👁️'),
-            ),
-          );
         }
       }, onError: (_) {});
     } catch (_) {}
@@ -137,9 +153,7 @@ class _HomeShellState extends State<HomeShell> {
       try {
         _bannerAd = AdMobService.createBanner(
           adUnitId: (widget.globalSettings['admob_banner_id'] ?? '').toString(),
-          onLoaded: () {
-            if (mounted) setState(() => _bannerLoaded = true);
-          },
+          onLoaded: () { if (mounted) setState(() => _bannerLoaded = true); },
         );
       } catch (_) {}
     }
@@ -178,16 +192,14 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     _bannerAd?.dispose();
     _shakeSub?.cancel();
+    _tipTimer?.cancel();
     super.dispose();
   }
 
-  String _fmt(num v, {bool decimals = false}) {
-    if (_hideBalances) return '•••••';
-    return '${decimals ? v.toStringAsFixed(2) : v.toStringAsFixed(0)} $_cur';
-  }
+  String _fmtRaw(num v, {bool decimals = false}) => '${decimals ? v.toStringAsFixed(2) : v.toStringAsFixed(0)} $_cur';
 
   void _openPlus() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => PlusScreen(globalSettings: widget.globalSettings, onUpgraded: widget.onRefreshProfile)));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => PlusScreen(isAr: _ar, globalSettings: widget.globalSettings, onUpgraded: widget.onRefreshProfile)));
   }
 
   Future<void> _addTransaction({required String type, required double amount, required String category, required String notes, String? walletId}) async {
@@ -218,22 +230,15 @@ class _HomeShellState extends State<HomeShell> {
     next['transactions'] = txs;
     await widget.onSaveData(next);
 
-    // Smart Category Budget Alert (80% & 100%)
     if (type == 'expense' && next['settings']?['notifBudgetAlerts'] != false) {
       final budgets = Map<String, dynamic>.from(next['categoryBudgets'] ?? {});
       final cap = (num.tryParse('${budgets[category] ?? 0}') ?? 0).toDouble();
       if (cap > 0) {
         final spentNow = MizanState.monthlyCategoryTotals(next)[category] ?? 0;
         if (spentNow >= cap) {
-          NotificationService.showInstant(
-            title: 'تجاوزت سقف ميزانية «$category»!',
-            body: 'صرفت ${spentNow.toStringAsFixed(0)} $_cur من أصل ${cap.toStringAsFixed(0)} $_cur هذا الشهر.',
-          );
+          NotificationService.showInstant(title: _ar ? 'تجاوزت سقف ميزانية «$category»!' : 'Budget Exceeded: ${MizanState.tCat(category, false)}', body: '${spentNow.toStringAsFixed(0)} / ${cap.toStringAsFixed(0)} $_cur');
         } else if (spentNow >= cap * 0.8) {
-          NotificationService.showInstant(
-            title: 'تنبيه ميزانية «$category» (80%)',
-            body: 'اقتربت من الحد الشهري: ${spentNow.toStringAsFixed(0)} / ${cap.toStringAsFixed(0)} $_cur.',
-          );
+          NotificationService.showInstant(title: _ar ? 'تنبيه ميزانية «$category» (80%)' : 'Budget Alert (80%): ${MizanState.tCat(category, false)}', body: '${spentNow.toStringAsFixed(0)} / ${cap.toStringAsFixed(0)} $_cur');
         }
       }
     }
@@ -243,17 +248,10 @@ class _HomeShellState extends State<HomeShell> {
     final today = DateTime.now().toIso8601String().substring(0, 10);
     final next = Map<String, dynamic>.from(widget.appData);
     final list = List<String>.from(next['noSpendDays'] ?? []);
-    if (list.contains(today)) {
-      list.remove(today);
-    } else {
-      list.add(today);
-      HapticFeedback.lightImpact();
-    }
+    if (list.contains(today)) list.remove(today);
+    else { list.add(today); HapticFeedback.lightImpact(); }
     next['noSpendDays'] = list;
     await widget.onSaveData(next);
-    if (mounted && list.contains(today)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('عاش! تم تسجيل اليوم كتحدي «يوم بدون صرف» 🏆')));
-    }
   }
 
   Future<void> _deleteTransactionWithUndo(Map<String, dynamic> tx) async {
@@ -309,6 +307,7 @@ class _HomeShellState extends State<HomeShell> {
     final muted = isDark ? MizanColors.mutedDark : MizanColors.mutedLight;
     final fullName = (widget.profile?['full_name'] ?? (_ar ? 'عمر' : 'Omar')).toString().split(' ').first;
     final streak = MizanState.calculateStreak(widget.appData);
+    final hasAvatar = widget.localAvatarPath != null && File(widget.localAvatarPath!).existsSync();
 
     return Directionality(
       textDirection: _ar ? TextDirection.rtl : TextDirection.ltr,
@@ -316,21 +315,20 @@ class _HomeShellState extends State<HomeShell> {
         body: SafeArea(
           child: Column(
             children: [
-              // Top Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     GestureDetector(
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsScreen(data: widget.appData, profile: widget.profile, isPlus: _isPlus, onSave: widget.onSaveData, onRequirePlus: _openPlus, onSignedOut: widget.onSignedOut))),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsScreen(isAr: _ar, data: widget.appData, profile: widget.profile, isPlus: _isPlus, localAvatarPath: widget.localAvatarPath, onAvatarChanged: widget.onAvatarChanged, onSave: widget.onSaveData, onRequirePlus: _openPlus, onSignedOut: widget.onSignedOut))),
                       child: Row(
                         children: [
-                          Container(
-                            width: 42, height: 42,
-                            decoration: BoxDecoration(color: MizanColors.emeraldSoft, borderRadius: BorderRadius.circular(14)),
-                            alignment: Alignment.center,
-                            child: Text(fullName.isNotEmpty ? fullName.substring(0, 1) : 'ع', style: const TextStyle(color: MizanColors.emerald, fontWeight: FontWeight.w700, fontSize: 16)),
+                          CircleAvatar(
+                            radius: 21,
+                            backgroundColor: MizanColors.emeraldSoft,
+                            backgroundImage: hasAvatar ? FileImage(File(widget.localAvatarPath!)) : null,
+                            child: hasAvatar ? null : Text(fullName.isNotEmpty ? fullName.substring(0, 1) : (_ar ? 'ع' : 'U'), style: const TextStyle(color: MizanColors.emerald, fontWeight: FontWeight.w700, fontSize: 16)),
                           ),
                           const SizedBox(width: 10),
                           Column(
@@ -371,7 +369,7 @@ class _HomeShellState extends State<HomeShell> {
                             const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Icon(Icons.cloud_off_rounded, size: 15, color: MizanColors.gold)),
                           InkWell(borderRadius: BorderRadius.circular(12), onTap: widget.onToggleLang, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(_ar ? 'EN' : 'ع', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)))),
                           IconButton(visualDensity: VisualDensity.compact, constraints: const BoxConstraints(), padding: const EdgeInsets.all(6), icon: Icon(_hideBalances ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 17), onPressed: () => setState(() => _hideBalances = !_hideBalances)),
-                          IconButton(visualDensity: VisualDensity.compact, constraints: const BoxConstraints(), padding: const EdgeInsets.all(6), icon: Icon(isDark ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 17, color: isDark ? MizanColors.gold : null), onPressed: widget.onToggleTheme),
+                          IconButton(visualDensity: VisualDensity.compact, constraints: const BoxConstraints(), padding: const EdgeInsets.all(6), icon: Icon(isDark ? Icons.wb_sunny_outlined : Icons.nightlight_outlined, size: 17, color: isDark ? MizanColors.gold : MizanColors.textLight), onPressed: widget.onToggleTheme),
                         ],
                       ),
                     ),
@@ -436,16 +434,16 @@ class _HomeShellState extends State<HomeShell> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 22, color: active ? MizanColors.emerald : MizanColors.mutedDark),
+            Icon(icon, size: 22, color: active ? MizanColors.emerald : MizanColors.muted(context)),
             const SizedBox(height: 3),
-            Text(label, style: TextStyle(fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? MizanColors.emerald : MizanColors.mutedDark)),
+            Text(label, style: TextStyle(fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? MizanColors.emerald : MizanColors.muted(context))),
           ],
         ),
       ),
     );
   }
 
-  // ==================== TAB 0: HOME ====================
+  // ==================== TAB 0: HOME (WITH BLUR, MINI-CHART, RECENT TXS & ROTATING TIPS) ====================
   Widget _buildHomeTab(Color surface, Color border, Color muted) {
     final s = Map<String, dynamic>.from(widget.appData['settings'] ?? {});
     final now = DateTime.now();
@@ -455,14 +453,16 @@ class _HomeShellState extends State<HomeShell> {
     final payday = (num.tryParse('${s['salaryPayday'] ?? 0}') ?? 0).toInt();
     final salaryDue = s['autoSalaryEnabled'] == true && monthlySal > 0 && payday > 0 && now.day >= payday && s['lastSalaryConfirmedMonth'] != ym && !_salarySnoozed;
 
-    final dueGameyas = List<Map<String, dynamic>>.from(widget.appData['gameyas'] ?? [])
-        .where((g) => (g['payoutDate'] ?? '').toString().isNotEmpty && g['payoutCollected'] != true && '${g['payoutDate']}'.compareTo(todayIso) <= 0)
-        .toList();
-
     final rates = Map<String, dynamic>.from(widget.appData['marketRates'] ?? {});
     final prev = Map<String, dynamic>.from(widget.appData['prevMarketRates'] ?? rates);
     final presets = List<Map<String, dynamic>>.from(widget.appData['quickPresets'] ?? []);
+    final recentTxs = List<Map<String, dynamic>>.from(widget.appData['transactions'] ?? []).take(4).toList();
     final isNoSpendToday = ((widget.appData['noSpendDays'] as List?) ?? []).contains(todayIso);
+
+    final catMap = MizanState.monthlyCategoryTotals(widget.appData);
+    final topCats = catMap.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final totalExp = catMap.values.fold(0.0, (a, b) => a + b);
+    final tip = _ar ? _tipsAr[_tipIndex] : _tipsEn[_tipIndex];
 
     return RefreshIndicator(
       color: MizanColors.emerald,
@@ -475,30 +475,16 @@ class _HomeShellState extends State<HomeShell> {
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: MizanColors.royalBlue.withOpacity(0.14), borderRadius: BorderRadius.circular(14), border: Border.all(color: MizanColors.royalBlue.withOpacity(0.4))),
-              child: Row(
-                children: [
-                  const Icon(Icons.campaign_rounded, size: 18, color: MizanColors.royalBlue),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text('${widget.adminNotifications.first['title'] ?? ''}: ${widget.adminNotifications.first['message'] ?? ''}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600))),
-                ],
-              ),
+              child: Row(children: [const Icon(Icons.campaign_rounded, size: 18, color: MizanColors.royalBlue), const SizedBox(width: 8), Expanded(child: Text('${widget.adminNotifications.first['title'] ?? ''}: ${widget.adminNotifications.first['message'] ?? ''}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)))]),
             ),
 
-          // Monthly Wrapped Strip
           GestureDetector(
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WrappedScreen(data: widget.appData))),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WrappedScreen(isAr: _ar, data: widget.appData))),
             child: Container(
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: border)),
-              child: Row(
-                children: [
-                  Container(width: 7, height: 7, decoration: const BoxDecoration(color: MizanColors.emerald, shape: BoxShape.circle)),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(_ar ? 'ملخص الشهر جاهز. شوف الصورة كاملة.' : 'Your monthly summary is ready.', style: TextStyle(fontSize: 11, color: muted))),
-                  Icon(_ar ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: muted),
-                ],
-              ),
+              child: Row(children: [Container(width: 7, height: 7, decoration: const BoxDecoration(color: MizanColors.emerald, shape: BoxShape.circle)), const SizedBox(width: 10), Expanded(child: Text(_ar ? 'ملخص الشهر جاهز. شوف الصورة كاملة.' : 'Your monthly summary is ready.', style: TextStyle(fontSize: 11, color: muted))), Icon(_ar ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: muted)]),
             ),
           ),
 
@@ -512,24 +498,11 @@ class _HomeShellState extends State<HomeShell> {
                 children: [
                   Text(_ar ? 'تأكيد نزول المرتب الشهري' : 'Confirm Monthly Salary', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MizanColors.emerald)),
                   const SizedBox(height: 4),
-                  Text(_ar ? 'هل نزل مرتبك (${_fmt(monthlySal)}) هذا الشهر؟' : 'Did your salary (${_fmt(monthlySal)}) arrive?', style: const TextStyle(fontSize: 12)),
+                  Text(_ar ? 'هل نزل مرتبك (${_fmtRaw(monthlySal)}) هذا الشهر؟' : 'Did your salary (${_fmtRaw(monthlySal)}) arrive?', style: const TextStyle(fontSize: 12)),
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, elevation: 0),
-                          onPressed: () async {
-                            await _addTransaction(type: 'income', amount: monthlySal, category: 'مرتب شهري', notes: 'الراتب الشهري', walletId: '${s['salaryWalletId'] ?? ''}');
-                            final next = Map<String, dynamic>.from(widget.appData);
-                            final ns = Map<String, dynamic>.from(next['settings'] ?? {});
-                            ns['lastSalaryConfirmedMonth'] = ym;
-                            next['settings'] = ns;
-                            await widget.onSaveData(next);
-                          },
-                          child: Text(_ar ? 'نعم، نزل — أضفه' : 'Yes, add it', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                        ),
-                      ),
+                      Expanded(child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, elevation: 0), onPressed: () async { await _addTransaction(type: 'income', amount: monthlySal, category: 'مرتب شهري', notes: _ar ? 'الراتب الشهري' : 'Monthly Salary', walletId: '${s['salaryWalletId'] ?? ''}'); final next = Map<String, dynamic>.from(widget.appData); final ns = Map<String, dynamic>.from(next['settings'] ?? {}); ns['lastSalaryConfirmedMonth'] = ym; next['settings'] = ns; await widget.onSaveData(next); }, child: Text(_ar ? 'نعم، نزل — أضفه' : 'Yes, add it', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)))),
                       const SizedBox(width: 8),
                       Expanded(child: OutlinedButton(onPressed: () => setState(() => _salarySnoozed = true), child: Text(_ar ? 'لسه متأخر' : 'Not yet', style: const TextStyle(fontSize: 11)))),
                     ],
@@ -538,39 +511,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
 
-          ...dueGameyas.map((g) {
-            final totalPayout = (num.tryParse('${g['monthlyShare'] ?? 0}') ?? 0).toDouble() * (num.tryParse('${g['totalMembers'] ?? 1}') ?? 1).toDouble();
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: MizanColors.goldBg, borderRadius: BorderRadius.circular(18), border: Border.all(color: MizanColors.gold.withOpacity(0.45))),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('ميعاد قبض الجمعية!', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MizanColors.gold)),
-                  const SizedBox(height: 4),
-                  Text('جه دورك في «${g['name']}» بمبلغ ${_fmt(totalPayout)}', style: const TextStyle(fontSize: 12, color: Colors.white)),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: MizanColors.gold, foregroundColor: MizanColors.charcoal, elevation: 0, minimumSize: const Size.fromHeight(38)),
-                    onPressed: () async {
-                      await _addTransaction(type: 'income', amount: totalPayout, category: 'مكافأة', notes: 'قبض جمعية: ${g['name']}');
-                      final next = Map<String, dynamic>.from(widget.appData);
-                      final list = List<Map<String, dynamic>>.from(next['gameyas'] ?? []);
-                      for (final item in list) {
-                        if (item['id'] == g['id']) item['payoutCollected'] = true;
-                      }
-                      next['gameyas'] = list;
-                      await widget.onSaveData(next);
-                    },
-                    child: const Text('نعم، استلمت — أضفه للمحفظة', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                  ),
-                ],
-              ),
-            );
-          }),
-
-          // Hero Card
+          // Hero Card with Native PrivacyBlur!
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -583,16 +524,19 @@ class _HomeShellState extends State<HomeShell> {
               children: [
                 Text(_ar ? 'المتاح للصرف بأمان' : 'Safe to spend', style: const TextStyle(fontSize: 12, color: MizanColors.mutedDark)),
                 const SizedBox(height: 6),
-                Directionality(textDirection: TextDirection.ltr, child: Text(_fmt(MizanState.safeToSpend(widget.appData), decimals: true), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: Colors.white))),
+                PrivacyBlur(
+                  hidden: _hideBalances,
+                  child: Directionality(textDirection: TextDirection.ltr, child: Text(_fmtRaw(MizanState.safeToSpend(widget.appData), decimals: true), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: Colors.white))),
+                ),
                 const SizedBox(height: 4),
                 Text(_ar ? 'بعد الالتزامات والادخار المحجوز' : 'After commitments & reserved savings', style: const TextStyle(fontSize: 11, color: MizanColors.mutedDark)),
                 const Divider(color: Colors.white12, height: 26),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _kpi(_ar ? 'إجمالي السيولة' : 'Total funds', _fmt(MizanState.totalBalance(widget.appData)), Colors.white),
-                    _kpi(_ar ? 'مصاريف الشهر' : 'Spent this month', _fmt(MizanState.monthlyExpenses(widget.appData)), Colors.white),
-                    _kpi(_ar ? 'التوازن المالي' : 'Balance score', '${MizanState.balanceScore(widget.appData)} / 100', MizanColors.emerald),
+                    _kpi(_ar ? 'إجمالي السيولة' : 'Total funds', _fmtRaw(MizanState.totalBalance(widget.appData)), Colors.white),
+                    _kpi(_ar ? 'مصاريف الشهر' : 'Spent this month', _fmtRaw(MizanState.monthlyExpenses(widget.appData)), Colors.white),
+                    _kpi(_ar ? 'التوازن المالي' : 'Balance score', '${MizanState.balanceScore(widget.appData)} / 100', MizanColors.emerald, blurable: false),
                   ],
                 ),
               ],
@@ -607,14 +551,14 @@ class _HomeShellState extends State<HomeShell> {
               const SizedBox(width: 8),
               _quickAction(Icons.pie_chart_outline_rounded, _ar ? 'التحليلات' : 'Analytics', MizanColors.royalBlue, surface, border, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnalyticsScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
               const SizedBox(width: 8),
-              _quickAction(Icons.account_balance_wallet_outlined, _ar ? 'المحافظ' : 'Wallets', const Color(0xFF38BDF8), surface, border, () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletsScreen(data: widget.appData, onSave: widget.onSaveData)))),
+              _quickAction(Icons.account_balance_wallet_outlined, _ar ? 'المحافظ' : 'Wallets', const Color(0xFF38BDF8), surface, border, () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletsScreen(isAr: _ar, data: widget.appData, onSave: widget.onSaveData)))),
               const SizedBox(width: 8),
-              _quickAction(Icons.calculate_outlined, _ar ? 'المحاكي' : 'Simulator', MizanColors.gold, surface, border, () => Navigator.push(context, MaterialPageRoute(builder: (_) => SimulatorScreen(data: widget.appData)))),
+              _quickAction(Icons.calculate_outlined, _ar ? 'المحاكي' : 'Simulator', MizanColors.gold, surface, border, () => Navigator.push(context, MaterialPageRoute(builder: (_) => SimulatorScreen(isAr: _ar, data: widget.appData)))),
             ],
           ),
           const SizedBox(height: 12),
 
-          // No-Spend Day Challenge 1-Tap Strip + Quick Presets
+          // No-Spend Challenge + Quick Presets
           SizedBox(
             height: 38,
             child: ListView(
@@ -622,8 +566,8 @@ class _HomeShellState extends State<HomeShell> {
               children: [
                 ActionChip(
                   avatar: Icon(isNoSpendToday ? Icons.check_circle_rounded : Icons.eco_outlined, size: 16, color: MizanColors.emerald),
-                  label: Text(isNoSpendToday ? 'يوم بدون صرف ✓' : 'تحدي: يوم بدون صرف', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MizanColors.emerald)),
-                  backgroundColor: MizanColors.emeraldSoft.withOpacity(0.55),
+                  label: Text(isNoSpendToday ? (_ar ? 'يوم بدون صرف ✓' : 'No-Spend Day ✓') : (_ar ? 'تحدي: يوم بدون صرف' : 'No-Spend Day'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: MizanColors.emerald)),
+                  backgroundColor: MizanColors.emeraldSoft.withOpacity(0.25),
                   side: BorderSide(color: MizanColors.emerald.withOpacity(0.4)),
                   onPressed: _toggleNoSpendToday,
                 ),
@@ -631,12 +575,12 @@ class _HomeShellState extends State<HomeShell> {
                 ...presets.map((p) => Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: ActionChip(
-                    label: Text('${p['label']} · ${p['amount']} $_cur', style: const TextStyle(fontSize: 11)),
+                    label: Text('${MizanState.tCat('${p['label']}', _ar)} · ${p['amount']} $_cur', style: const TextStyle(fontSize: 11)),
                     backgroundColor: surface,
                     side: BorderSide(color: border),
                     onPressed: () async {
-                      await _addTransaction(type: 'expense', amount: (num.tryParse('${p['amount']}') ?? 0).toDouble(), category: '${p['category']}', notes: '${p['label']}');
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تسجيل ${p['label']} ✓')));
+                      await _addTransaction(type: 'expense', amount: (num.tryParse('${p['amount']}') ?? 0).toDouble(), category: '${p['category']}', notes: MizanState.tCat('${p['label']}', _ar));
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_ar ? 'تم تسجيل ${p['label']} ✓' : 'Logged ${MizanState.tCat('${p['label']}', false)} ✓')));
                     },
                   ),
                 )),
@@ -644,14 +588,96 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
 
+          // HOME ANALYTICS & MINI SPENDING BARS CARD
+          const SizedBox(height: 18),
+          mizanCard(
+            context,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(_ar ? 'إحصائيات مصاريف الشهر' : 'Monthly Spending Insights', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    GestureDetector(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnalyticsScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData))),
+                      child: Text(_ar ? 'التفاصيل ←' : 'Details →', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: MizanColors.emerald)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (topCats.isEmpty)
+                  Text(_ar ? 'سجّل أول مصروف لعرض الرسوم البيانية والإحصائيات هنا.' : 'Log your first expense to see live spending charts here.', style: TextStyle(fontSize: 12, color: muted))
+                else
+                  ...topCats.take(3).map((e) {
+                    final pct = totalExp > 0 ? (e.value / totalExp).clamp(0.0, 1.0) : 0.0;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(MizanState.tCat(e.key, _ar), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              PrivacyBlur(hidden: _hideBalances, child: Text('${e.value.toStringAsFixed(0)} $_cur (${(pct * 100).round()}%)', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: MizanColors.emerald))),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          LinearProgressIndicator(value: pct, minHeight: 7, backgroundColor: border, color: MizanColors.emerald, borderRadius: BorderRadius.circular(8)),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+
+          // RECENT TRANSACTIONS ON HOME SCREEN
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(_ar ? 'آخر المعاملات' : 'Recent Transactions', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              GestureDetector(
+                onTap: () => setState(() => _tabIndex = 1),
+                child: Text(_ar ? 'عرض الكل ←' : 'View all →', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: MizanColors.emerald)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (recentTxs.isEmpty)
+            mizanCard(context, child: Text(_ar ? 'لا توجد معاملات مسجلة بعد — اضغط على + لإضافة أول معاملة.' : 'No transactions yet — tap + to log your first entry.', style: TextStyle(fontSize: 12, color: muted)))
+          else
+            ...recentTxs.map((t) {
+              final isInc = t['type'] == 'income';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),
+                child: Row(
+                  children: [
+                    CategoryIconBadge(category: '${t['category'] ?? ''}', isIncome: isInc),
+                    const SizedBox(width: 12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${t['notes'] ?? MizanState.tCat('${t['category']}', _ar)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), Text('${t['date']} · ${MizanState.tWallet('${t['walletName'] ?? 'كاش'}', _ar)}', style: TextStyle(fontSize: 11, color: muted))])),
+                    PrivacyBlur(
+                      hidden: _hideBalances,
+                      child: Directionality(textDirection: TextDirection.ltr, child: Text('${isInc ? '+' : '−'} ${(num.tryParse('${t['amount'] ?? 0}') ?? 0).toStringAsFixed(0)} $_cur', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: isInc ? MizanColors.emerald : null))),
+                    ),
+                  ],
+                ),
+              );
+            }),
+
+          // Market Pulse
           if (MizanState.isFeatureOn(widget.globalSettings, 'live_rates')) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(_ar ? 'نبض السوق' : 'Market pulse', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 GestureDetector(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AssetsPortfolioScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData))),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AssetsPortfolioScreen(isAr: _ar, data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData))),
                   child: Text(_ar ? 'أصولي والذهب ←' : 'My assets →', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: MizanColors.emerald)),
                 ),
               ],
@@ -669,18 +695,23 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ],
 
+          // AUTO-ROTATING CALM TIP CARD (Changes every 12 seconds!)
           const SizedBox(height: 16),
           mizanCard(
             context,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [const Icon(Icons.spa_outlined, size: 16, color: MizanColors.emerald), const SizedBox(width: 6), Text(_ar ? 'خطوة أهدى النهارده' : 'A calmer next step', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MizanColors.emerald))]),
-                const SizedBox(height: 6),
-                Text(_ar ? 'مساحة صغيرة، فرق واضح' : 'Small room. Real clarity.', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text(_ar ? 'هزّ الموبايل هزّة خفيفة في أي وقت لإخفاء أرصدتك فوراً، أو أضف ودجت ميزان على شاشتك الرئيسية.' : 'Gently shake your phone anytime to hide balances, or add the Mizan Home Widget.', style: TextStyle(fontSize: 12, height: 1.5, color: muted)),
-              ],
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 500),
+              child: Column(
+                key: ValueKey('tip_$_tipIndex'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [const Icon(Icons.spa_outlined, size: 16, color: MizanColors.emerald), const SizedBox(width: 6), Text(_ar ? 'خطوة أهدى النهارده' : 'A calmer next step', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: MizanColors.emerald))]),
+                  const SizedBox(height: 6),
+                  Text(tip.$1, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(tip.$2, style: TextStyle(fontSize: 12, height: 1.5, color: muted)),
+                ],
+              ),
             ),
           ),
 
@@ -727,9 +758,13 @@ class _HomeShellState extends State<HomeShell> {
     ),
   );
 
-  Widget _kpi(String t, String v, Color valColor) => Column(
+  Widget _kpi(String t, String v, Color valColor, {bool blurable = true}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
-    children: [Text(t, style: const TextStyle(fontSize: 10, color: MizanColors.mutedDark)), const SizedBox(height: 3), Directionality(textDirection: TextDirection.ltr, child: Text(v, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: valColor)))],
+    children: [
+      Text(t, style: const TextStyle(fontSize: 10, color: MizanColors.mutedDark)),
+      const SizedBox(height: 3),
+      PrivacyBlur(hidden: blurable && _hideBalances, child: Directionality(textDirection: TextDirection.ltr, child: Text(v, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: valColor)))),
+    ],
   );
 
   Widget _marketTile(String title, double val, double prev, IconData icon, Color accent, {bool isGold = false, required Color surface, required Color border}) {
@@ -742,9 +777,9 @@ class _HomeShellState extends State<HomeShell> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(title, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isGold ? MizanColors.gold : MizanColors.mutedDark)), Icon(icon, size: 17, color: accent)]),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(title, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isGold ? MizanColors.gold : MizanColors.muted(context))), Icon(icon, size: 17, color: accent)]),
           Directionality(textDirection: TextDirection.ltr, child: Text('${val.toStringAsFixed(val > 100 ? 0 : 2)} EGP', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: isGold ? MizanColors.gold : null))),
-          Text(diff > 0.01 ? '▲ مرتفع' : diff < -0.01 ? '▼ منخفض' : (_ar ? 'سعر مباشر' : 'Live rate'), style: TextStyle(fontSize: 10, color: diff > 0.01 ? MizanColors.emerald : diff < -0.01 ? MizanColors.danger : MizanColors.mutedDark)),
+          Text(diff > 0.01 ? (_ar ? '▲ مرتفع' : '▲ Up') : diff < -0.01 ? (_ar ? '▼ منخفض' : '▼ Down') : (_ar ? 'سعر مباشر' : 'Live rate'), style: TextStyle(fontSize: 10, color: diff > 0.01 ? MizanColors.emerald : diff < -0.01 ? MizanColors.danger : MizanColors.muted(context))),
         ],
       ),
     );
@@ -785,8 +820,8 @@ class _HomeShellState extends State<HomeShell> {
                 children: [
                   CategoryIconBadge(category: '${t['category'] ?? ''}', isIncome: isInc),
                   const SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${t['notes'] ?? t['category']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), Text('${t['date']} · ${t['walletName'] ?? 'كاش'}', style: TextStyle(fontSize: 11, color: muted))])),
-                  Directionality(textDirection: TextDirection.ltr, child: Text('${isInc ? '+' : '−'} ${(num.tryParse('${t['amount'] ?? 0}') ?? 0).toStringAsFixed(2)} $_cur', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: isInc ? MizanColors.emerald : null))),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${t['notes'] ?? MizanState.tCat('${t['category']}', _ar)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), Text('${t['date']} · ${MizanState.tWallet('${t['walletName'] ?? 'كاش'}', _ar)}', style: TextStyle(fontSize: 11, color: muted))])),
+                  PrivacyBlur(hidden: _hideBalances, child: Directionality(textDirection: TextDirection.ltr, child: Text('${isInc ? '+' : '−'} ${(num.tryParse('${t['amount'] ?? 0}') ?? 0).toStringAsFixed(2)} $_cur', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: isInc ? MizanColors.emerald : null)))),
                 ],
               ),
             ),
@@ -818,10 +853,7 @@ class _HomeShellState extends State<HomeShell> {
             const SizedBox(height: 8),
             Text(_ar ? 'المستشار المالي الذكي يحلل مصاريفك ويجاوبك بكلام بسيط. متاح لمشتركي Mizan Plus.' : 'Your AI Financial Advisor analyzes your spending. Available on Mizan Plus.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, height: 1.5, color: muted)),
             const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity, height: 50,
-              child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.gold, foregroundColor: MizanColors.charcoal, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), onPressed: _openPlus, child: Text(_ar ? 'اكتشف Mizan Plus' : 'Explore Mizan Plus', style: const TextStyle(fontWeight: FontWeight.w700))),
-            ),
+            SizedBox(width: double.infinity, height: 50, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.gold, foregroundColor: MizanColors.charcoal, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), onPressed: _openPlus, child: Text(_ar ? 'اكتشف Mizan Plus' : 'Explore Mizan Plus', style: const TextStyle(fontWeight: FontWeight.w700)))),
           ],
         ),
       );
@@ -883,29 +915,29 @@ class _HomeShellState extends State<HomeShell> {
     if (mounted) setState(() { _chatMsgs.add({'role': 'ai', 'text': reply}); _chatBusy = false; });
   }
 
-  // ==================== TAB 3: HUB (ALL 11 MODULES + ADMIN FEATURE FLAGS) ====================
+  // ==================== TAB 3: HUB ====================
   Widget _buildHubTab(Color surface, Color border, Color muted) {
     final country = (widget.profile?['country'] ?? 'مصر').toString();
     final gs = widget.globalSettings;
     final cards = <(String, String, IconData, Color, VoidCallback)>[
       (_ar ? 'التحليلات والميزانية' : 'Analytics & Budgets', _ar ? 'رسوم بيانية وتقويم حراري' : 'Charts, heatmap & limits', Icons.pie_chart_rounded, MizanColors.royalBlue, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnalyticsScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
-      (_ar ? 'محفظة الذهب والعملات' : 'Gold & FX Assets', _ar ? 'قيمة أصولك وربحك لحظياً' : 'Live gold & FX value', Icons.layers_rounded, MizanColors.gold, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AssetsPortfolioScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
+      (_ar ? 'محفظة الذهب والعملات' : 'Gold & FX Assets', _ar ? 'قيمة أصولك وربحك لحظياً' : 'Live gold & FX value', Icons.layers_rounded, MizanColors.gold, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AssetsPortfolioScreen(isAr: _ar, data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
       if (MizanState.isFeatureOn(gs, 'wallets'))
-        (_ar ? 'المحافظ والتحويل' : 'Wallets', _ar ? 'البنوك والتحويل الداخلي' : 'Banks & transfers', Icons.account_balance_wallet_rounded, MizanColors.emerald, () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletsScreen(data: widget.appData, onSave: widget.onSaveData)))),
+        (_ar ? 'المحافظ والتحويل' : 'Wallets', _ar ? 'البنوك والتحويل الداخلي' : 'Banks & transfers', Icons.account_balance_wallet_rounded, MizanColors.emerald, () => Navigator.push(context, MaterialPageRoute(builder: (_) => WalletsScreen(isAr: _ar, data: widget.appData, onSave: widget.onSaveData)))),
       if (MizanState.isFeatureOn(gs, 'debts_split'))
-        (_ar ? 'تقسيم الفاتورة' : 'Bill Split', _ar ? 'احسب ورحّل للديون فوراً' : 'Split & auto-add debts', Icons.call_split_rounded, const Color(0xFF38BDF8), () => Navigator.push(context, MaterialPageRoute(builder: (_) => BillSplitScreen(data: widget.appData, onSave: widget.onSaveData)))),
+        (_ar ? 'تقسيم الفاتورة' : 'Bill Split', _ar ? 'مسح الفاتورة والترحيل للديون' : 'Scan receipt & split', Icons.call_split_rounded, const Color(0xFF38BDF8), () => Navigator.push(context, MaterialPageRoute(builder: (_) => BillSplitScreen(isAr: _ar, data: widget.appData, onSave: widget.onSaveData)))),
       if (MizanState.isFeatureOn(gs, 'debts_split'))
-        (_ar ? 'الديون والمستحقات' : 'Debts', _ar ? 'فلوس ليك وعليك' : 'Owed & payable', Icons.handshake_outlined, MizanColors.danger, () => Navigator.push(context, MaterialPageRoute(builder: (_) => DebtsScreen(data: widget.appData, onSave: widget.onSaveData)))),
+        (_ar ? 'الديون والمستحقات' : 'Debts', _ar ? 'فلوس ليك وعليك' : 'Owed & payable', Icons.handshake_outlined, MizanColors.danger, () => Navigator.push(context, MaterialPageRoute(builder: (_) => DebtsScreen(isAr: _ar, data: widget.appData, onSave: widget.onSaveData)))),
       if (MizanState.isFeatureOn(gs, 'obligations'))
-        (_ar ? 'الأقساط والاشتراكات' : 'Obligations', _ar ? 'أسعار حسب بلدك' : 'Regional prices', Icons.subscriptions_rounded, MizanColors.royalBlue, () => Navigator.push(context, MaterialPageRoute(builder: (_) => ObligationsScreen(data: widget.appData, country: country, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
+        (_ar ? 'الأقساط والاشتراكات' : 'Obligations', _ar ? 'تعديل الأسعار وإضافة مخصص' : 'Editable & custom subs', Icons.subscriptions_rounded, MizanColors.royalBlue, () => Navigator.push(context, MaterialPageRoute(builder: (_) => ObligationsScreen(isAr: _ar, data: widget.appData, globalSettings: widget.globalSettings, country: country, isPlus: _isPlus, onRequirePlus: _openPlus, onSave: widget.onSaveData)))),
       if (MizanState.isFeatureOn(gs, 'tools_gameya') || MizanState.isFeatureOn(gs, 'savings_zakat'))
-        (_ar ? 'الأهداف والجمعيات' : 'Goals & Gam\'eya', _ar ? 'ادخار وموعد قبض دورك' : 'Savings & payouts', Icons.groups_rounded, const Color(0xFF38BDF8), () => Navigator.push(context, MaterialPageRoute(builder: (_) => SavingsScreen(data: widget.appData, onSave: widget.onSaveData)))),
+        (_ar ? 'الأهداف والجمعيات' : 'Goals & Gam\'eya', _ar ? 'ادخار وموعد قبض دورك' : 'Savings & payouts', Icons.groups_rounded, const Color(0xFF38BDF8), () => Navigator.push(context, MaterialPageRoute(builder: (_) => SavingsScreen(isAr: _ar, data: widget.appData, onSave: widget.onSaveData)))),
       if (MizanState.isFeatureOn(gs, 'simulator'))
-        (_ar ? 'المحاكي المالي' : 'Simulator', _ar ? 'قبل ما تشتري' : 'Before you buy', Icons.calculate_rounded, const Color(0xFFA78BFA), () => Navigator.push(context, MaterialPageRoute(builder: (_) => SimulatorScreen(data: widget.appData)))),
+        (_ar ? 'المحاكي المالي' : 'Simulator', _ar ? 'قبل ما تشتري' : 'Before you buy', Icons.calculate_rounded, const Color(0xFFA78BFA), () => Navigator.push(context, MaterialPageRoute(builder: (_) => SimulatorScreen(isAr: _ar, data: widget.appData)))),
       if (MizanState.isFeatureOn(gs, 'savings_zakat'))
-        (_ar ? 'الأدوات والزكاة' : 'Tools & Zakat', _ar ? 'الزكاة وساعات العمل' : 'Zakat & converters', Icons.volunteer_activism_rounded, MizanColors.gold, () => Navigator.push(context, MaterialPageRoute(builder: (_) => ToolsScreen(data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus)))),
-      (_ar ? 'الإعدادات والتصدير' : 'Settings', _ar ? 'حسابي والأمان والـ PDF' : 'Account, security & PDF', Icons.settings_rounded, MizanColors.mutedDark, () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsScreen(data: widget.appData, profile: widget.profile, isPlus: _isPlus, onSave: widget.onSaveData, onRequirePlus: _openPlus, onSignedOut: widget.onSignedOut)))),
-      (_ar ? 'عن التطبيق والخصوصية' : 'About & Legal', _ar ? 'الدعم والشروط' : 'Support & privacy', Icons.info_outline_rounded, MizanColors.mutedDark, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AboutLegalScreen(globalSettings: widget.globalSettings)))),
+        (_ar ? 'الأدوات والزكاة' : 'Tools & Zakat', _ar ? 'الزكاة وساعات العمل' : 'Zakat & converters', Icons.volunteer_activism_rounded, MizanColors.gold, () => Navigator.push(context, MaterialPageRoute(builder: (_) => ToolsScreen(isAr: _ar, data: widget.appData, isPlus: _isPlus, onRequirePlus: _openPlus)))),
+      (_ar ? 'الإعدادات والتصدير' : 'Settings', _ar ? 'حسابي والأمان والـ PDF' : 'Account, security & PDF', Icons.settings_rounded, muted, () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsScreen(isAr: _ar, data: widget.appData, profile: widget.profile, isPlus: _isPlus, localAvatarPath: widget.localAvatarPath, onAvatarChanged: widget.onAvatarChanged, onSave: widget.onSaveData, onRequirePlus: _openPlus, onSignedOut: widget.onSignedOut)))),
+      (_ar ? 'عن التطبيق والخصوصية' : 'About & Privacy', _ar ? 'السياسة الكاملة والدعم' : 'Full policy & support', Icons.info_outline_rounded, muted, () => Navigator.push(context, MaterialPageRoute(builder: (_) => AboutLegalScreen(isAr: _ar, globalSettings: widget.globalSettings)))),
     ];
 
     return ListView(

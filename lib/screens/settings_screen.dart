@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/models/mizan_state.dart';
 import '../core/services/biometric_service.dart';
@@ -10,18 +12,24 @@ import '../core/theme/mizan_theme.dart';
 import '../widgets/mizan_badges.dart';
 
 class SettingsScreen extends StatefulWidget {
+  final bool isAr;
   final Map<String, dynamic> data;
   final Map<String, dynamic>? profile;
   final bool isPlus;
+  final String? localAvatarPath;
+  final ValueChanged<String> onAvatarChanged;
   final Future<void> Function(Map<String, dynamic>, {Map<String, dynamic>? profilePatch}) onSave;
   final VoidCallback onRequirePlus;
   final VoidCallback onSignedOut;
 
   const SettingsScreen({
     super.key,
+    required this.isAr,
     required this.data,
     required this.profile,
     required this.isPlus,
+    required this.localAvatarPath,
+    required this.onAvatarChanged,
     required this.onSave,
     required this.onRequirePlus,
     required this.onSignedOut,
@@ -54,6 +62,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   late bool _billsNotif;
   late bool _budgetNotif;
   bool _hasPendingSync = false;
+  String? _avatarPath;
 
   static const _countries = ['مصر', 'السعودية', 'الإمارات', 'الكويت', 'قطر', 'الأردن', 'أخرى'];
   static const _currencies = ['EGP', 'SAR', 'AED', 'USD', 'KWD', 'QAR', 'EUR'];
@@ -65,6 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     final s = Map<String, dynamic>.from(widget.data['settings'] ?? {});
     final wallets = List<Map<String, dynamic>>.from(widget.data['wallets'] ?? []);
 
+    _avatarPath = widget.localAvatarPath;
     _nameCtrl = TextEditingController(text: '${widget.profile?['full_name'] ?? ''}');
     _ageCtrl = TextEditingController(text: '${widget.profile?['age'] ?? ''}');
     _country = _countries.contains('${widget.profile?['country']}') ? '${widget.profile?['country']}' : 'مصر';
@@ -87,15 +97,42 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _dailyHour = (num.tryParse('${s['notifDailyHour'] ?? 21}') ?? 21).toInt();
     _billsNotif = s['notifBillsReminder'] != false;
     _budgetNotif = s['notifBudgetAlerts'] != false;
-    _checkSync();
+    _loadLocalLockAndSync();
   }
 
-  Future<void> _checkSync() async {
+  Future<void> _loadLocalLockAndSync() async {
+    final localLock = await MizanBackend.getLocalLockEnabled();
+    final localPin = await MizanBackend.getLocalPin();
     final pending = await MizanBackend.hasPendingOfflineSync();
-    if (mounted) setState(() => _hasPendingSync = pending);
+    if (mounted) {
+      setState(() {
+        _lockEnabled = localLock;
+        if (localPin.isNotEmpty) _pinCtrl.text = localPin;
+        _hasPendingSync = pending;
+      });
+    }
+  }
+
+  /// Pick & save avatar STRICTLY on the user's device (no server upload)
+  Future<void> _pickLocalAvatar() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 75);
+    if (picked == null) return;
+    final docsDir = await getApplicationDocumentsDirectory();
+    final localFile = File('${docsDir.path}/mizan_user_avatar_${DateTime.now().millisecondsSinceEpoch}.jpg');
+    await File(picked.path).copy(localFile.path);
+    await MizanBackend.setLocalAvatarPath(localFile.path);
+    widget.onAvatarChanged(localFile.path);
+    if (mounted) {
+      setState(() => _avatarPath = localFile.path);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.isAr ? 'تم حفظ صورتك الشخصية على جهازك ✓' : 'Profile photo saved on your device ✓')),
+      );
+    }
   }
 
   Future<void> _saveSettings() async {
+    await MizanBackend.setLocalLock(enabled: _lockEnabled, pin: _pinCtrl.text.trim());
+
     final next = Map<String, dynamic>.from(widget.data);
     final s = Map<String, dynamic>.from(next['settings'] ?? {});
     s['baseCurrency'] = _currency;
@@ -122,21 +159,26 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     };
 
     await widget.onSave(next, profilePatch: profilePatch);
-    await NotificationService.scheduleDailyReminder(enabled: _dailyNotif, hour: _dailyHour);
-    await _checkSync();
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ جميع الإعدادات بنجاح ✓')));
+    await NotificationService.scheduleDailyReminder(enabled: _dailyNotif, hour: _dailyHour, isAr: widget.isAr);
+    final pending = await MizanBackend.hasPendingOfflineSync();
+    if (mounted) {
+      setState(() => _hasPendingSync = pending);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(widget.isAr ? 'تم حفظ جميع الإعدادات بنجاح ✓' : 'Settings saved successfully ✓')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final ar = widget.isAr;
     final wallets = List<Map<String, dynamic>>.from(widget.data['wallets'] ?? []);
-    final firstChar = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim().substring(0, 1) : 'ع';
+    final firstChar = _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim().substring(0, 1) : (ar ? 'ع' : 'U');
+    final hasLocalAvatar = _avatarPath != null && File(_avatarPath!).existsSync();
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('إعدادات الحساب والأمان', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          title: Text(ar ? 'إعدادات الحساب والأمان' : 'Account & Security Settings', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           centerTitle: true,
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -145,21 +187,21 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
             isScrollable: true,
             indicatorColor: MizanColors.emerald,
             labelColor: MizanColors.emerald,
-            unselectedLabelColor: MizanColors.mutedDark,
-            tabs: const [
-              Tab(text: 'حسابي'),
-              Tab(text: 'الأمان'),
-              Tab(text: 'الإشعارات'),
-              Tab(text: 'الخصوصية والبيانات'),
-              Tab(text: 'الاشتراك'),
-              Tab(text: 'منطقة الخطر'),
+            unselectedLabelColor: MizanColors.muted(context),
+            tabs: [
+              Tab(text: ar ? 'حسابي' : 'Account'),
+              Tab(text: ar ? 'الأمان' : 'Security'),
+              Tab(text: ar ? 'الإشعارات' : 'Notifications'),
+              Tab(text: ar ? 'الخصوصية والبيانات' : 'Data & Export'),
+              Tab(text: ar ? 'الاشتراك' : 'Subscription'),
+              Tab(text: ar ? 'حذف الحساب والبيانات' : 'Delete Account & Data'),
             ],
           ),
         ),
         body: TabBarView(
           controller: _tabCtrl,
           children: [
-            // TAB 1: ACCOUNT (EXACT WEB v23 PARITY)
+            // TAB 1: ACCOUNT
             ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -167,20 +209,21 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   context,
                   child: Row(
                     children: [
-                      CircleAvatar(radius: 24, backgroundColor: MizanColors.emeraldSoft, child: Text(firstChar, style: const TextStyle(color: MizanColors.emerald, fontWeight: FontWeight.w700, fontSize: 18))),
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: MizanColors.emeraldSoft,
+                        backgroundImage: hasLocalAvatar ? FileImage(File(_avatarPath!)) : null,
+                        child: hasLocalAvatar ? null : Text(firstChar, style: const TextStyle(color: MizanColors.emerald, fontWeight: FontWeight.w700, fontSize: 18)),
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(_nameCtrl.text.trim().isEmpty ? 'مستخدم ميزان' : _nameCtrl.text.trim(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                            Text(_nameCtrl.text.trim().isEmpty ? (ar ? 'مستخدم ميزان' : 'Mizan User') : _nameCtrl.text.trim(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                             GestureDetector(
-                              onTap: () async {
-                                if (!widget.isPlus) { widget.onRequirePlus(); return; }
-                                await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 70);
-                                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم اختيار الصورة الشخصية ✓')));
-                              },
-                              child: Text(widget.isPlus ? 'تغيير الصورة الشخصية' : 'تغيير الصورة · PLUS', style: const TextStyle(fontSize: 11, color: MizanColors.emerald, fontWeight: FontWeight.w600)),
+                              onTap: _pickLocalAvatar,
+                              child: Text(ar ? 'تغيير الصورة (تُحفظ على جهازك فقط)' : 'Change photo (saved on device only)', style: const TextStyle(fontSize: 11, color: MizanColors.emerald, fontWeight: FontWeight.w600)),
                             ),
                           ],
                         ),
@@ -194,9 +237,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('البيانات الشخصية والعملة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                      Text(ar ? 'البيانات الشخصية والعملة' : 'Personal Info & Currency', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 12),
-                      TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
+                      TextField(controller: _nameCtrl, decoration: InputDecoration(labelText: ar ? 'الاسم الكامل' : 'Full Name')),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -205,7 +248,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                               value: _country,
                               items: _countries.map((c) => DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(fontSize: 13)))).toList(),
                               onChanged: (v) => setState(() => _country = v ?? 'مصر'),
-                              decoration: const InputDecoration(labelText: 'البلد'),
+                              decoration: InputDecoration(labelText: ar ? 'البلد' : 'Country'),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -214,7 +257,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                               value: _currency,
                               items: _currencies.map((c) => DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(fontSize: 13)))).toList(),
                               onChanged: (v) => setState(() => _currency = v ?? 'EGP'),
-                              decoration: const InputDecoration(labelText: 'العملة الأساسية'),
+                              decoration: InputDecoration(labelText: ar ? 'العملة الأساسية' : 'Currency'),
                             ),
                           ),
                         ],
@@ -222,14 +265,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(child: TextField(controller: _ageCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'العمر'))),
+                          Expanded(child: TextField(controller: _ageCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'العمر' : 'Age'))),
                           const SizedBox(width: 8),
                           Expanded(
                             child: DropdownButtonFormField<String>(
                               value: _gender,
-                              items: const [DropdownMenuItem(value: 'male', child: Text('ذكر')), DropdownMenuItem(value: 'female', child: Text('أنثى'))],
+                              items: [DropdownMenuItem(value: 'male', child: Text(ar ? 'ذكر' : 'Male')), DropdownMenuItem(value: 'female', child: Text(ar ? 'أنثى' : 'Female'))],
                               onChanged: (v) => setState(() => _gender = v ?? 'male'),
-                              decoration: const InputDecoration(labelText: 'النوع'),
+                              decoration: InputDecoration(labelText: ar ? 'النوع' : 'Gender'),
                             ),
                           ),
                         ],
@@ -243,54 +286,48 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('الدخل والمرتب الشهري التلقائي', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                      Text(ar ? 'الدخل والمرتب الشهري التلقائي' : 'Income & Auto-Salary', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 12),
-                      TextField(controller: _incomeCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'الدخل / المرتب الشهري ($_currency)')),
+                      TextField(controller: _incomeCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'الدخل / المرتب الشهري ($_currency)' : 'Monthly Income ($_currency)')),
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(child: TextField(controller: _savingsCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'الادخار المحجوز ($_currency)'))),
+                          Expanded(child: TextField(controller: _savingsCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'الادخار المحجوز' : 'Reserved Savings'))),
                           const SizedBox(width: 8),
-                          Expanded(child: TextField(controller: _workHoursCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'ساعات العمل/شهر'))),
+                          Expanded(child: TextField(controller: _workHoursCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'ساعات العمل/شهر' : 'Work Hours/mo'))),
                         ],
                       ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('تذكير نزول المرتب التلقائي', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        subtitle: const Text('يظهر إشعار تأكيد يوم القبض قبل إضافته لمحفظتك', style: TextStyle(fontSize: 11, color: MizanColors.mutedDark)),
+                        title: Text(ar ? 'تذكير نزول المرتب التلقائي' : 'Auto-Salary Reminder', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         activeColor: MizanColors.emerald,
                         value: _autoSalary,
                         onChanged: (v) => setState(() => _autoSalary = v),
                       ),
                       if (_autoSalary) ...[
-                        TextField(controller: _paydayCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'يوم القبض كل شهر (1 - 31)')),
+                        TextField(controller: _paydayCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'يوم القبض كل شهر (1 - 31)' : 'Payday (1 - 31)')),
                         if (wallets.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           DropdownButtonFormField<String>(
                             value: _salaryWalletId,
-                            items: wallets.map((w) => DropdownMenuItem(value: '${w['id']}', child: Text('${w['name']}', style: const TextStyle(fontSize: 13)))).toList(),
+                            items: wallets.map((w) => DropdownMenuItem(value: '${w['id']}', child: Text(MizanState.tWallet('${w['name']}', ar), style: const TextStyle(fontSize: 13)))).toList(),
                             onChanged: (v) => setState(() => _salaryWalletId = v ?? _salaryWalletId),
-                            decoration: const InputDecoration(labelText: 'محفظة استلام المرتب'),
+                            decoration: InputDecoration(labelText: ar ? 'محفظة استلام المرتب' : 'Salary Wallet'),
                           ),
                         ],
                       ],
                       const SizedBox(height: 14),
-                      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(48)), onPressed: _saveSettings, child: const Text('حفظ التعديلات', style: TextStyle(fontWeight: FontWeight.w700))),
+                      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(48)), onPressed: _saveSettings, child: Text(ar ? 'حفظ التعديلات' : 'Save Changes', style: const TextStyle(fontWeight: FontWeight.w700))),
                     ],
                   ),
                 ),
               ],
             ),
 
-            // TAB 2: SECURITY (Biometrics + PIN + Shake to Hide)
+            // TAB 2: SECURITY (Persistent Local Lock)
             ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                mizanCard(
-                  context,
-                  child: const Row(children: [Icon(Icons.verified_user_outlined, color: MizanColors.emerald), SizedBox(width: 10), Text('دخول مريح، وتحكم واضح.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700))]),
-                ),
-                const SizedBox(height: 12),
                 mizanCard(
                   context,
                   child: Column(
@@ -298,39 +335,40 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                     children: [
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('قفل التطبيق بالبصمة والـ PIN', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        title: Text(ar ? 'قفل التطبيق بالبصمة والـ PIN' : 'Lock App with Biometrics & PIN', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        subtitle: Text(ar ? 'محفوظ محلياً على جهازك ولا يُلغى تلقائياً' : 'Saved locally on device — never resets', style: TextStyle(fontSize: 11, color: MizanColors.muted(context))),
                         activeColor: MizanColors.emerald,
                         value: _lockEnabled,
                         onChanged: (v) async {
                           if (v) {
                             final avail = await BiometricService.isAvailable();
                             if (avail) {
-                              final ok = await BiometricService.authenticate(isAr: true);
+                              final ok = await BiometricService.authenticate(isAr: ar);
                               if (!ok) return;
                             }
                           }
                           setState(() => _lockEnabled = v);
+                          await MizanBackend.setLocalLock(enabled: v, pin: _pinCtrl.text.trim());
                         },
                       ),
-                      TextField(controller: _pinCtrl, maxLength: 4, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'رمز PIN احتياطي (4 أرقام)')),
+                      TextField(controller: _pinCtrl, maxLength: 4, obscureText: true, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'رمز PIN احتياطي (4 أرقام)' : 'Backup PIN (4 digits)')),
                       const Divider(height: 20),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('إخفاء الأرصدة بهزّ الموبايل (Shake to Hide)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        subtitle: const Text('هزّة خفيفة للموبايل تُخفي الأرقام فوراً لو حد جنبك', style: TextStyle(fontSize: 11, color: MizanColors.mutedDark)),
+                        title: Text(ar ? 'تضبيب الأرصدة بهزّ الموبايل (Shake to Blur)' : 'Shake Phone to Blur Balances', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         activeColor: MizanColors.emerald,
                         value: _shakeToHide,
                         onChanged: (v) => setState(() => _shakeToHide = v),
                       ),
                       const SizedBox(height: 12),
-                      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46)), onPressed: _saveSettings, child: const Text('حفظ إعدادات الأمان', style: TextStyle(fontWeight: FontWeight.w700))),
+                      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46)), onPressed: _saveSettings, child: Text(ar ? 'حفظ إعدادات الأمان' : 'Save Security Settings', style: const TextStyle(fontWeight: FontWeight.w700))),
                     ],
                   ),
                 ),
               ],
             ),
 
-            // TAB 3: NOTIFICATIONS (Offline Daily + Bills + Smart Budget Alerts)
+            // TAB 3: NOTIFICATIONS
             ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -341,8 +379,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                     children: [
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('التذكير اليومي (يعمل بدون إنترنت)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        subtitle: Text('يصلك يومياً الساعة $_dailyHour:00 لتسجيل مصاريفك', style: const TextStyle(fontSize: 11, color: MizanColors.mutedDark)),
+                        title: Text(ar ? 'التذكير اليومي (يعمل بدون إنترنت)' : 'Daily Offline Reminder', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         activeColor: MizanColors.emerald,
                         value: _dailyNotif,
                         onChanged: (v) async {
@@ -353,31 +390,19 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       if (_dailyNotif)
                         DropdownButtonFormField<int>(
                           value: _dailyHour,
-                          items: [18, 19, 20, 21, 22, 23].map((h) => DropdownMenuItem(value: h, child: Text('الساعة $h:00 مساءً'))).toList(),
+                          items: [18, 19, 20, 21, 22, 23].map((h) => DropdownMenuItem(value: h, child: Text(ar ? 'الساعة $h:00 مساءً' : '$h:00 PM'))).toList(),
                           onChanged: (v) => setState(() => _dailyHour = v ?? 21),
-                          decoration: const InputDecoration(labelText: 'موعد التذكير اليومي'),
+                          decoration: InputDecoration(labelText: ar ? 'موعد التذكير اليومي' : 'Reminder Hour'),
                         ),
                       const Divider(height: 20),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('تنبيهات الميزانية الذكية (80% / 100%)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        activeColor: MizanColors.emerald,
-                        value: _budgetNotif,
-                        onChanged: (v) => setState(() => _budgetNotif = v),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('تذكير الفواتير والاشتراكات والجمعيات', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        activeColor: MizanColors.emerald,
-                        value: _billsNotif,
-                        onChanged: (v) => setState(() => _billsNotif = v),
-                      ),
+                      SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ar ? 'تنبيهات الميزانية الذكية (80% / 100%)' : 'Smart Budget Alerts (80% / 100%)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), activeColor: MizanColors.emerald, value: _budgetNotif, onChanged: (v) => setState(() => _budgetNotif = v)),
+                      SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ar ? 'تذكير الفواتير والاشتراكات' : 'Bills & Subscriptions Reminder', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), activeColor: MizanColors.emerald, value: _billsNotif, onChanged: (v) => setState(() => _billsNotif = v)),
                       const SizedBox(height: 12),
-                      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46)), onPressed: _saveSettings, child: const Text('حفظ وجدولة الإشعارات', style: TextStyle(fontWeight: FontWeight.w700))),
+                      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46)), onPressed: _saveSettings, child: Text(ar ? 'حفظ وجدولة الإشعارات' : 'Save & Schedule Notifications', style: const TextStyle(fontWeight: FontWeight.w700))),
                       const SizedBox(height: 8),
                       OutlinedButton(
-                        onPressed: () => NotificationService.showInstant(title: 'تجربة إشعار ميزان AI', body: 'الإشعارات المحلية شغالة بنجاح على جهازك ✓'),
-                        child: const Text('إرسال إشعار تجريبي الآن'),
+                        onPressed: () => NotificationService.showInstant(title: ar ? 'تجربة إشعار ميزان AI' : 'Mizan AI Test Alert', body: ar ? 'الإشعارات شغالة بنجاح على جهازك ✓' : 'Local notifications are working ✓'),
+                        child: Text(ar ? 'إرسال إشعار تجريبي الآن' : 'Send Test Notification Now'),
                       ),
                     ],
                   ),
@@ -385,7 +410,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
               ],
             ),
 
-            // TAB 4: PRIVACY, EXPORT & OFFLINE SYNC
+            // TAB 4: DATA, EXPORT & SYNC
             ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -394,14 +419,12 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('نسخة واضحة من أرقامك.', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 6),
-                      const Text('صدّر معاملاتك وراجعها وقت ما تحتاج بصيغة PDF أو CSV.', style: TextStyle(fontSize: 12, color: MizanColors.mutedDark)),
-                      const SizedBox(height: 14),
+                      Text(ar ? 'نسخة واضحة من أرقامك.' : 'A clear copy of your numbers.', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 12),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46)),
                         icon: const Icon(Icons.picture_as_pdf_rounded),
-                        label: Text(widget.isPlus ? 'تصدير تقرير PDF احترافي' : 'تصدير تقرير PDF (Plus فقط)', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        label: Text(widget.isPlus ? (ar ? 'تصدير تقرير PDF احترافي' : 'Export Pro PDF Statement') : (ar ? 'تصدير PDF (Plus فقط)' : 'Export PDF (Plus Only)'), style: const TextStyle(fontWeight: FontWeight.w700)),
                         onPressed: () {
                           if (!widget.isPlus) { widget.onRequirePlus(); return; }
                           ExportService.exportProPdf(widget.data, userName: _nameCtrl.text.trim().isEmpty ? 'User' : _nameCtrl.text.trim());
@@ -411,7 +434,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
                         icon: const Icon(Icons.table_chart_outlined),
-                        label: const Text('تصدير ملف CSV (Excel)', style: TextStyle(fontWeight: FontWeight.w700)),
+                        label: Text(ar ? 'تصدير ملف CSV (Excel)' : 'Export CSV (Excel)', style: const TextStyle(fontWeight: FontWeight.w700)),
                         onPressed: () => ExportService.exportCsv(widget.data),
                       ),
                     ],
@@ -426,17 +449,20 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('حالة المزامنة السحابية', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                          Text(_hasPendingSync ? 'توجد تعديلات محلية بانتظار الإنترنت' : 'جميع بياناتك متزامنة بأمان ✓', style: TextStyle(fontSize: 11, color: _hasPendingSync ? MizanColors.gold : MizanColors.emerald)),
+                          Text(ar ? 'حالة المزامنة السحابية' : 'Cloud Sync Status', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                          Text(_hasPendingSync ? (ar ? 'توجد تعديلات محلية بانتظار الإنترنت' : 'Pending local changes') : (ar ? 'جميع بياناتك متزامنة بأمان ✓' : 'All data synced safely ✓'), style: TextStyle(fontSize: 11, color: _hasPendingSync ? MizanColors.gold : MizanColors.emerald)),
                         ],
                       ),
                       TextButton(
                         onPressed: () async {
                           final ok = await MizanBackend.flushOfflineQueue();
-                          await _checkSync();
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'تمت المزامنة بنجاح ✓' : 'لا يوجد اتصال بالإنترنت حالياً')));
+                          final pending = await MizanBackend.hasPendingOfflineSync();
+                          if (mounted) {
+                            setState(() => _hasPendingSync = pending);
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? (ar ? 'تمت المزامنة بنجاح ✓' : 'Synced successfully ✓') : (ar ? 'لا يوجد اتصال بالإنترنت حالياً' : 'Currently offline'))));
+                          }
                         },
-                        child: const Text('مزامنة الآن'),
+                        child: Text(ar ? 'مزامنة الآن' : 'Sync Now'),
                       ),
                     ],
                   ),
@@ -444,7 +470,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
               ],
             ),
 
-            // TAB 5: SUBSCRIPTION (EXACT WEB v23 PARITY)
+            // TAB 5: SUBSCRIPTION
             ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -454,42 +480,17 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: MizanColors.goldBg, borderRadius: BorderRadius.circular(6)), child: Text(widget.isPlus ? 'PLUS' : 'FREE', style: const TextStyle(fontSize: 10, color: MizanColors.gold, fontWeight: FontWeight.w700))),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(widget.isPlus ? 'باقتك مفعّلة ✓' : 'أنت على الباقة المجانية', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                      if (widget.profile?['plan_expires_at'] != null) ...[
-                        const SizedBox(height: 4),
-                        Text('تاريخ الانتهاء: ${'${widget.profile!['plan_expires_at']}'.substring(0, 10)}', style: const TextStyle(fontSize: 12, color: MizanColors.mutedDark)),
-                      ],
+                      Text(widget.isPlus ? (ar ? 'باقتك مفعّلة ✓ (PLUS)' : 'Mizan Plus Active ✓') : (ar ? 'أنت على الباقة المجانية (FREE)' : 'You are on the Free Plan'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 14),
                       if (!widget.isPlus)
-                        ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.gold, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46)), onPressed: widget.onRequirePlus, child: const Text('اكتشف باقة Plus', style: TextStyle(fontWeight: FontWeight.w700)))
+                        ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: MizanColors.gold, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46)), onPressed: widget.onRequirePlus, child: Text(ar ? 'اكتشف باقة Plus' : 'Explore Mizan Plus', style: const TextStyle(fontWeight: FontWeight.w700)))
                       else
                         OutlinedButton(
                           onPressed: () async {
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => Directionality(
-                                textDirection: TextDirection.rtl,
-                                child: AlertDialog(
-                                  title: const Text('تأكيد إلغاء اشتراك Plus؟'),
-                                  content: const Text('ستفقد مزايا الذكاء الاصطناعي والـ PDF وتعود للباقة المجانية.'),
-                                  actions: [
-                                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('تراجع')),
-                                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('نعم، إلغاء', style: TextStyle(color: MizanColors.danger))),
-                                  ],
-                                ),
-                              ),
-                            );
-                            if (confirm == true) {
-                              await MizanBackend.cancelSubscription();
-                              if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إلغاء اشتراك Plus')));
-                            }
+                            await MizanBackend.cancelSubscription();
+                            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ar ? 'تم إلغاء الاشتراك' : 'Subscription cancelled')));
                           },
-                          child: const Text('إلغاء اشتراك Plus', style: TextStyle(color: MizanColors.danger)),
+                          child: Text(ar ? 'إلغاء اشتراك Plus' : 'Cancel Plus Subscription', style: const TextStyle(color: MizanColors.danger)),
                         ),
                     ],
                   ),
@@ -497,7 +498,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
               ],
             ),
 
-            // TAB 6: DANGER ZONE (EXACT WEB v23 PARITY + DELETE CONFIRMATION)
+            // TAB 6: ACCOUNT & DATA DELETION (RENAMED FROM DANGER ZONE)
             ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -507,48 +508,38 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Icon(Icons.warning_amber_rounded, color: MizanColors.danger, size: 36),
+                      const Icon(Icons.delete_outline_rounded, color: MizanColors.danger, size: 36),
                       const SizedBox(height: 8),
-                      const Text('حذف الحساب أو تصفير البيانات', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: MizanColors.danger)),
-                      const SizedBox(height: 6),
-                      const Text('يمكنك تصدير بياناتك أولاً قبل اتخاذ أي إجراء لا يمكن التراجع عنه.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: MizanColors.mutedDark)),
+                      Text(ar ? 'حذف الحساب والبيانات' : 'Account & Data Deletion', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: MizanColors.danger)),
                       const SizedBox(height: 14),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.download_rounded),
-                        label: const Text('تصدير بياناتي أولاً (CSV)'),
-                        onPressed: () => ExportService.exportCsv(widget.data),
-                      ),
+                      OutlinedButton.icon(icon: const Icon(Icons.download_rounded), label: Text(ar ? 'تصدير بياناتي أولاً (CSV)' : 'Export My Data First (CSV)'), onPressed: () => ExportService.exportCsv(widget.data)),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.restart_alt_rounded, color: MizanColors.gold),
-                        label: const Text('تصفير جميع البيانات المالية', style: TextStyle(color: MizanColors.gold)),
+                        label: Text(ar ? 'تصفير جميع البيانات المالية' : 'Reset All Financial Data', style: const TextStyle(color: MizanColors.gold)),
                         onPressed: () async {
                           final fresh = MizanState.createDefault();
                           fresh['settings']['onboardingCompleted'] = true;
                           await widget.onSave(fresh);
-                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تصفير البيانات ✓')));
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ar ? 'تم تصفير البيانات ✓' : 'Data reset ✓')));
                         },
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.logout_rounded, color: MizanColors.danger),
-                        label: const Text('تسجيل الخروج', style: TextStyle(color: MizanColors.danger)),
+                        label: Text(ar ? 'تسجيل الخروج' : 'Sign Out', style: const TextStyle(color: MizanColors.danger)),
                         onPressed: () async {
                           await Supabase.instance.client.auth.signOut();
                           if (mounted) { Navigator.of(context).pop(); widget.onSignedOut(); }
                         },
                       ),
                       const Divider(height: 26),
-                      TextField(
-                        controller: _deleteConfirmCtrl,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(labelText: 'اكتب "حذف" لتفعيل زر حذف الحساب نهائياً'),
-                      ),
+                      TextField(controller: _deleteConfirmCtrl, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: ar ? 'اكتب "حذف" لتفعيل حذف الحساب نهائياً' : 'Type "DELETE" to confirm account deletion')),
                       const SizedBox(height: 10),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(backgroundColor: MizanColors.danger, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(46)),
                         icon: const Icon(Icons.delete_forever_rounded),
-                        label: const Text('حذف الحساب نهائياً'),
+                        label: Text(ar ? 'حذف الحساب نهائياً' : 'Delete Account Permanently'),
                         onPressed: (_deleteConfirmCtrl.text.trim() != 'حذف' && _deleteConfirmCtrl.text.trim().toUpperCase() != 'DELETE')
                             ? null
                             : () async {

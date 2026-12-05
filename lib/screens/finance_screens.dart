@@ -22,11 +22,12 @@ class SubPageShell extends StatelessWidget {
   }
 }
 
-/// 1. WALLETS & INTERNAL TRANSFERS
+/// 1. WALLETS & INTERNAL TRANSFERS (100% BILINGUAL)
 class WalletsScreen extends StatefulWidget {
+  final bool isAr;
   final Map<String, dynamic> data;
   final Future<void> Function(Map<String, dynamic>) onSave;
-  const WalletsScreen({super.key, required this.data, required this.onSave});
+  const WalletsScreen({super.key, required this.isAr, required this.data, required this.onSave});
 
   @override
   State<WalletsScreen> createState() => _WalletsScreenState();
@@ -39,7 +40,6 @@ class _WalletsScreenState extends State<WalletsScreen> {
   final _nameCtrl = TextEditingController();
   final _balCtrl = TextEditingController(text: '0');
 
-  // Transfer state
   String? _fromId;
   String? _toId;
   final _transferAmtCtrl = TextEditingController();
@@ -49,6 +49,7 @@ class _WalletsScreenState extends State<WalletsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ar = widget.isAr;
     final wallets = List<Map<String, dynamic>>.from(widget.data['wallets'] ?? []);
     final cur = (widget.data['settings']?['baseCurrency'] ?? 'EGP').toString();
     if (wallets.length >= 2) {
@@ -57,11 +58,12 @@ class _WalletsScreenState extends State<WalletsScreen> {
     }
 
     return SubPageShell(
-      title: 'المحافظ والتحويل',
+      isAr: ar,
+      title: ar ? 'المحافظ والتحويل' : 'Wallets & Transfers',
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('فلوسك في مكان واحد.', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          Text(ar ? 'فلوسك في مكان واحد.' : 'All your money in one place.', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(20),
@@ -73,7 +75,7 @@ class _WalletsScreenState extends State<WalletsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('إجمالي السيولة', style: TextStyle(fontSize: 12, color: MizanColors.mutedDark)),
+                Text(ar ? 'إجمالي السيولة' : 'Total Liquidity', style: const TextStyle(fontSize: 12, color: MizanColors.mutedDark)),
                 const SizedBox(height: 6),
                 Directionality(
                   textDirection: TextDirection.ltr,
@@ -96,8 +98,11 @@ class _WalletsScreenState extends State<WalletsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${w['name']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        Text(w['type'] == 'cash' ? 'نقدي' : w['type'] == 'ewallet' ? 'محفظة إلكترونية' : 'حساب بنكي', style: const TextStyle(fontSize: 11, color: MizanColors.mutedDark)),
+                        Text(MizanState.tWallet('${w['name']}', ar), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        Text(
+                          w['type'] == 'cash' ? (ar ? 'نقدي' : 'Cash') : w['type'] == 'ewallet' ? (ar ? 'محفظة إلكترونية' : 'E-Wallet') : (ar ? 'حساب بنكي' : 'Bank Account'),
+                          style: TextStyle(fontSize: 11, color: MizanColors.muted(context)),
+                        ),
                       ],
                     ),
                   ),
@@ -110,7 +115,6 @@ class _WalletsScreenState extends State<WalletsScreen> {
             ),
           )),
 
-          // Internal Transfer Card
           if (wallets.length >= 2) ...[
             const SizedBox(height: 8),
             mizanCard(
@@ -118,31 +122,31 @@ class _WalletsScreenState extends State<WalletsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('تحويل داخلي بين محافظك', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  Text(ar ? 'تحويل داخلي بين محافظك' : 'Internal Transfer', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           value: _fromId,
-                          items: wallets.map((w) => DropdownMenuItem(value: '${w['id']}', child: Text('${w['name']}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)))).toList(),
+                          items: wallets.map((w) => DropdownMenuItem(value: '${w['id']}', child: Text(MizanState.tWallet('${w['name']}', ar), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)))).toList(),
                           onChanged: (v) => setState(() => _fromId = v),
-                          decoration: const InputDecoration(labelText: 'من'),
+                          decoration: InputDecoration(labelText: ar ? 'من' : 'From'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           value: _toId,
-                          items: wallets.map((w) => DropdownMenuItem(value: '${w['id']}', child: Text('${w['name']}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)))).toList(),
+                          items: wallets.map((w) => DropdownMenuItem(value: '${w['id']}', child: Text(MizanState.tWallet('${w['name']}', ar), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)))).toList(),
                           onChanged: (v) => setState(() => _toId = v),
-                          decoration: const InputDecoration(labelText: 'إلى'),
+                          decoration: InputDecoration(labelText: ar ? 'إلى' : 'To'),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  TextField(controller: _transferAmtCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'المبلغ ($cur)')),
+                  TextField(controller: _transferAmtCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'المبلغ ($cur)' : 'Amount ($cur)')),
                   const SizedBox(height: 12),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: MizanColors.royalBlue, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
@@ -160,10 +164,10 @@ class _WalletsScreenState extends State<WalletsScreen> {
                       _transferAmtCtrl.clear();
                       if (mounted) {
                         setState(() {});
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم التحويل الداخلي بنجاح ✓')));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ar ? 'تم التحويل الداخلي بنجاح ✓' : 'Transfer completed ✓')));
                       }
                     },
-                    child: const Text('تنفيذ التحويل', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: Text(ar ? 'تنفيذ التحويل' : 'Transfer Now', style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
@@ -171,42 +175,41 @@ class _WalletsScreenState extends State<WalletsScreen> {
           ],
 
           const SizedBox(height: 14),
-          // Add Wallet Card (Bank / E-Wallet / Cash)
           mizanCard(
             context,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('إضافة محفظة أو حساب بنكي جديد', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text(ar ? 'إضافة محفظة أو حساب بنكي جديد' : 'Add New Wallet / Bank', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    ChoiceChip(label: const Text('بنك', style: TextStyle(fontSize: 11)), selected: _quickType == 'bank', onSelected: (_) => setState(() => _quickType = 'bank')),
+                    ChoiceChip(label: Text(ar ? 'بنك' : 'Bank', style: const TextStyle(fontSize: 11)), selected: _quickType == 'bank', onSelected: (_) => setState(() => _quickType = 'bank')),
                     const SizedBox(width: 6),
-                    ChoiceChip(label: const Text('محفظة إلكترونية', style: TextStyle(fontSize: 11)), selected: _quickType == 'ewallet', onSelected: (_) => setState(() => _quickType = 'ewallet')),
+                    ChoiceChip(label: Text(ar ? 'محفظة إلكترونية' : 'E-Wallet', style: const TextStyle(fontSize: 11)), selected: _quickType == 'ewallet', onSelected: (_) => setState(() => _quickType = 'ewallet')),
                     const SizedBox(width: 6),
-                    ChoiceChip(label: const Text('كاش', style: TextStyle(fontSize: 11)), selected: _quickType == 'cash', onSelected: (_) => setState(() => _quickType = 'cash')),
+                    ChoiceChip(label: Text(ar ? 'كاش' : 'Cash', style: const TextStyle(fontSize: 11)), selected: _quickType == 'cash', onSelected: (_) => setState(() => _quickType = 'cash')),
                   ],
                 ),
                 const SizedBox(height: 10),
                 if (_quickType == 'bank')
                   DropdownButtonFormField<String>(
                     value: _selectedBank,
-                    items: _banks.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 13)))).toList(),
+                    items: _banks.map((b) => DropdownMenuItem(value: b, child: Text(MizanState.tWallet(b, ar), style: const TextStyle(fontSize: 13)))).toList(),
                     onChanged: (v) => setState(() => _selectedBank = v ?? _banks.first),
-                    decoration: const InputDecoration(labelText: 'اختر البنك'),
+                    decoration: InputDecoration(labelText: ar ? 'اختر البنك' : 'Select Bank'),
                   ),
                 if (_quickType == 'ewallet')
                   DropdownButtonFormField<String>(
                     value: _selectedEwallet,
-                    items: _ewallets.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 13)))).toList(),
+                    items: _ewallets.map((b) => DropdownMenuItem(value: b, child: Text(MizanState.tWallet(b, ar), style: const TextStyle(fontSize: 13)))).toList(),
                     onChanged: (v) => setState(() => _selectedEwallet = v ?? _ewallets.first),
-                    decoration: const InputDecoration(labelText: 'اختر المحفظة'),
+                    decoration: InputDecoration(labelText: ar ? 'اختر المحفظة' : 'Select E-Wallet'),
                   ),
                 const SizedBox(height: 10),
-                TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'اسم مخصص (اختياري)')),
+                TextField(controller: _nameCtrl, decoration: InputDecoration(labelText: ar ? 'اسم مخصص (اختياري)' : 'Custom Name (Optional)')),
                 const SizedBox(height: 10),
-                TextField(controller: _balCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الرصيد الافتتاحي')),
+                TextField(controller: _balCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'الرصيد الافتتاحي' : 'Opening Balance')),
                 const SizedBox(height: 14),
                 SizedBox(
                   height: 48,
@@ -229,7 +232,7 @@ class _WalletsScreenState extends State<WalletsScreen> {
                       _balCtrl.text = '0';
                       if (mounted) setState(() {});
                     },
-                    child: const Text('إضافة المحفظة', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: Text(ar ? 'إضافة المحفظة' : 'Add Wallet', style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ),
               ],
@@ -241,11 +244,12 @@ class _WalletsScreenState extends State<WalletsScreen> {
   }
 }
 
-/// 2. DEBTS & SPLIT (ليك / عليك)
+/// 2. DEBTS (100% BILINGUAL)
 class DebtsScreen extends StatefulWidget {
+  final bool isAr;
   final Map<String, dynamic> data;
   final Future<void> Function(Map<String, dynamic>) onSave;
-  const DebtsScreen({super.key, required this.data, required this.onSave});
+  const DebtsScreen({super.key, required this.isAr, required this.data, required this.onSave});
 
   @override
   State<DebtsScreen> createState() => _DebtsScreenState();
@@ -254,10 +258,11 @@ class DebtsScreen extends StatefulWidget {
 class _DebtsScreenState extends State<DebtsScreen> {
   final _personCtrl = TextEditingController();
   final _amtCtrl = TextEditingController();
-  String _dir = 'owed_to_me'; // owed_to_me | i_owe
+  String _dir = 'owed_to_me';
 
   @override
   Widget build(BuildContext context) {
+    final ar = widget.isAr;
     final debts = List<Map<String, dynamic>>.from(widget.data['debts'] ?? []);
     final cur = (widget.data['settings']?['baseCurrency'] ?? 'EGP').toString();
     double owedToMe = 0, iOwe = 0;
@@ -268,15 +273,16 @@ class _DebtsScreenState extends State<DebtsScreen> {
     }
 
     return SubPageShell(
-      title: 'الديون والمستحقات',
+      isAr: ar,
+      title: ar ? 'الديون والمستحقات' : 'Debts & Receivables',
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Row(
             children: [
-              Expanded(child: mizanCard(context, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('فلوس ليك', style: TextStyle(fontSize: 11, color: MizanColors.mutedDark)), const SizedBox(height: 4), Text('${owedToMe.toStringAsFixed(0)} $cur', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: MizanColors.emerald))]))),
+              Expanded(child: mizanCard(context, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(ar ? 'فلوس ليك' : 'Owed to Me', style: TextStyle(fontSize: 11, color: MizanColors.muted(context))), const SizedBox(height: 4), Text('${owedToMe.toStringAsFixed(0)} $cur', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: MizanColors.emerald))]))),
               const SizedBox(width: 10),
-              Expanded(child: mizanCard(context, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('فلوس عليك', style: TextStyle(fontSize: 11, color: MizanColors.mutedDark)), const SizedBox(height: 4), Text('${iOwe.toStringAsFixed(0)} $cur', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: MizanColors.danger))]))),
+              Expanded(child: mizanCard(context, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(ar ? 'فلوس عليك' : 'I Owe', style: TextStyle(fontSize: 11, color: MizanColors.muted(context))), const SizedBox(height: 4), Text('${iOwe.toStringAsFixed(0)} $cur', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: MizanColors.danger))]))),
             ],
           ),
           const SizedBox(height: 14),
@@ -294,7 +300,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('${d['person']}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, decoration: isSettled ? TextDecoration.lineThrough : null)),
-                          Text(isForMe ? 'ليك عنده' : 'عليك ليه', style: TextStyle(fontSize: 11, color: isForMe ? MizanColors.emerald : MizanColors.danger)),
+                          Text(isForMe ? (ar ? 'ليك عنده' : 'Owes you') : (ar ? 'عليك ليه' : 'You owe'), style: TextStyle(fontSize: 11, color: isForMe ? MizanColors.emerald : MizanColors.danger)),
                         ],
                       ),
                     ),
@@ -312,7 +318,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                           await widget.onSave(next);
                           if (mounted) setState(() {});
                         },
-                        child: const Text('تم السداد', style: TextStyle(color: MizanColors.emerald, fontSize: 11, fontWeight: FontWeight.w700)),
+                        child: Text(ar ? 'تم السداد' : 'Settle', style: const TextStyle(color: MizanColors.emerald, fontSize: 11, fontWeight: FontWeight.w700)),
                       ),
                   ],
                 ),
@@ -325,19 +331,19 @@ class _DebtsScreenState extends State<DebtsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('تسجيل دين جديد', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text(ar ? 'تسجيل دين جديد' : 'Add New Debt', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    ChoiceChip(label: const Text('ليك عند حد'), selected: _dir == 'owed_to_me', onSelected: (_) => setState(() => _dir = 'owed_to_me')),
+                    ChoiceChip(label: Text(ar ? 'ليك عند حد' : 'Owed to me'), selected: _dir == 'owed_to_me', onSelected: (_) => setState(() => _dir = 'owed_to_me')),
                     const SizedBox(width: 8),
-                    ChoiceChip(label: const Text('عليك لحد'), selected: _dir == 'i_owe', onSelected: (_) => setState(() => _dir = 'i_owe')),
+                    ChoiceChip(label: Text(ar ? 'عليك لحد' : 'I owe'), selected: _dir == 'i_owe', onSelected: (_) => setState(() => _dir = 'i_owe')),
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextField(controller: _personCtrl, decoration: const InputDecoration(labelText: 'اسم الشخص')),
+                TextField(controller: _personCtrl, decoration: InputDecoration(labelText: ar ? 'اسم الشخص' : 'Person Name')),
                 const SizedBox(height: 10),
-                TextField(controller: _amtCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'المبلغ ($cur)')),
+                TextField(controller: _amtCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'المبلغ ($cur)' : 'Amount ($cur)')),
                 const SizedBox(height: 12),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal, minimumSize: const Size.fromHeight(46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
@@ -352,7 +358,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                     _personCtrl.clear(); _amtCtrl.clear();
                     if (mounted) setState(() {});
                   },
-                  child: const Text('حفظ الدين', style: TextStyle(fontWeight: FontWeight.w700)),
+                  child: Text(ar ? 'حفظ الدين' : 'Save Debt', style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
@@ -363,14 +369,26 @@ class _DebtsScreenState extends State<DebtsScreen> {
   }
 }
 
-/// 3. OBLIGATIONS: INSTALLMENTS + COUNTRY-AWARE SUBSCRIPTIONS (Plus Gate on 1-Tap Presets)
+/// 3. OBLIGATIONS: EDITABLE PRESET PRICES + CUSTOM SUBSCRIPTIONS + ADMIN PRESETS + INSTALLMENTS
 class ObligationsScreen extends StatefulWidget {
+  final bool isAr;
   final Map<String, dynamic> data;
+  final Map<String, dynamic> globalSettings;
   final String country;
   final bool isPlus;
   final VoidCallback onRequirePlus;
   final Future<void> Function(Map<String, dynamic>) onSave;
-  const ObligationsScreen({super.key, required this.data, required this.country, required this.isPlus, required this.onRequirePlus, required this.onSave});
+
+  const ObligationsScreen({
+    super.key,
+    required this.isAr,
+    required this.data,
+    required this.globalSettings,
+    required this.country,
+    required this.isPlus,
+    required this.onRequirePlus,
+    required this.onSave,
+  });
 
   @override
   State<ObligationsScreen> createState() => _ObligationsScreenState();
@@ -378,6 +396,8 @@ class ObligationsScreen extends StatefulWidget {
 
 class _ObligationsScreenState extends State<ObligationsScreen> {
   List<Map<String, dynamic>> _presets = [];
+  final _customSubNameCtrl = TextEditingController();
+  final _customSubAmtCtrl = TextEditingController();
   final _insTitleCtrl = TextEditingController();
   final _insAmtCtrl = TextEditingController();
 
@@ -389,29 +409,100 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
 
   Future<void> _loadPresets() async {
     final cur = (widget.data['settings']?['baseCurrency'] ?? 'EGP').toString();
-    final items = await MizanBackend.fetchRegionalSubPrices(widget.country, cur);
+    final items = await MizanBackend.fetchRegionalSubPrices(widget.country, cur, globalSettings: widget.globalSettings);
     if (mounted) setState(() => _presets = items);
+  }
+
+  void _addPresetWithEditablePrice(Map<String, dynamic> p, String cur) {
+    final ar = widget.isAr;
+    final priceCtrl = TextEditingController(text: '${p['amount']}');
+    final displayName = ar ? '${p['nameAr'] ?? p['name']}' : '${p['name']}';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+        child: AlertDialog(
+          title: Text(ar ? 'إضافة $displayName' : 'Add $displayName', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          content: TextField(
+            controller: priceCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: ar ? 'السعر الشهري ($cur) — يمكنك تعديله' : 'Monthly Price ($cur) — editable'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إلغاء' : 'Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal),
+              onPressed: () async {
+                final amt = double.tryParse(priceCtrl.text) ?? (num.tryParse('${p['amount']}') ?? 0).toDouble();
+                final next = Map<String, dynamic>.from(widget.data);
+                final list = List<Map<String, dynamic>>.from(next['subscriptions'] ?? []);
+                list.insert(0, {'id': 'sub_${DateTime.now().millisecondsSinceEpoch}', 'name': displayName, 'amount': amt, 'cycle': 'monthly'});
+                next['subscriptions'] = list;
+                await widget.onSave(next);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ar ? 'تمت إضافة $displayName ✓' : 'Added $displayName ✓')));
+                }
+              },
+              child: Text(ar ? 'إضافة' : 'Add', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _editExistingSubPrice(Map<String, dynamic> sub, String cur) {
+    final ar = widget.isAr;
+    final ctrl = TextEditingController(text: '${sub['amount']}');
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+        child: AlertDialog(
+          title: Text(ar ? 'تعديل سعر ${sub['name']}' : 'Edit ${sub['name']} Price', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          content: TextField(controller: ctrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'السعر الجديد ($cur)' : 'New Price ($cur)')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إلغاء' : 'Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal),
+              onPressed: () async {
+                final amt = double.tryParse(ctrl.text) ?? 0;
+                if (amt <= 0) return;
+                final next = Map<String, dynamic>.from(widget.data);
+                final list = List<Map<String, dynamic>>.from(next['subscriptions'] ?? []);
+                for (final item in list) {
+                  if (item['id'] == sub['id']) item['amount'] = amt;
+                }
+                next['subscriptions'] = list;
+                await widget.onSave(next);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) setState(() {});
+              },
+              child: Text(ar ? 'حفظ' : 'Save', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final ar = widget.isAr;
     final subs = List<Map<String, dynamic>>.from(widget.data['subscriptions'] ?? []);
     final installments = List<Map<String, dynamic>>.from(widget.data['installments'] ?? []);
     final cur = (widget.data['settings']?['baseCurrency'] ?? 'EGP').toString();
 
     return SubPageShell(
-      title: 'الأقساط والاشتراكات',
+      isAr: ar,
+      title: ar ? 'الأقساط والاشتراكات' : 'Installments & Subscriptions',
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('اشتراكات سريعة (أسعار بلدك)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-              if (!widget.isPlus)
-                Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: MizanColors.goldBg, borderRadius: BorderRadius.circular(6)), child: const Text('PLUS', style: TextStyle(fontSize: 9, color: MizanColors.gold, fontWeight: FontWeight.w700))),
-            ],
-          ),
+          Text(ar ? 'اشتراكات سريعة (اضغط للإضافة أو تعديل السعر)' : 'Quick Subscriptions (Tap to add & edit price)', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           GridView.builder(
             shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
@@ -421,18 +512,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
               final p = _presets[i];
               return InkWell(
                 borderRadius: BorderRadius.circular(16),
-                onTap: () async {
-                  if (!widget.isPlus) { widget.onRequirePlus(); return; }
-                  final next = Map<String, dynamic>.from(widget.data);
-                  final list = List<Map<String, dynamic>>.from(next['subscriptions'] ?? []);
-                  list.insert(0, {'id': 'sub_${DateTime.now().millisecondsSinceEpoch}', 'name': p['nameAr'] ?? p['name'], 'amount': p['amount'], 'cycle': 'monthly'});
-                  next['subscriptions'] = list;
-                  await widget.onSave(next);
-                  if (mounted) {
-                    setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تمت إضافة ${p['nameAr'] ?? p['name']} ✓')));
-                  }
-                },
+                onTap: () => _addPresetWithEditablePrice(p, cur),
                 child: mizanCard(
                   context,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -444,7 +524,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('${p['nameAr'] ?? p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                            Text(ar ? '${p['nameAr'] ?? p['name']}' : '${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
                             Text('${p['amount']} $cur', style: const TextStyle(fontSize: 10, color: MizanColors.emerald, fontWeight: FontWeight.w700)),
                           ],
                         ),
@@ -455,31 +535,84 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
               );
             },
           ),
-          const SizedBox(height: 20),
-          const Text('اشتراكاتك المسجلة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          ...subs.map((s) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: mizanCard(context, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), child: Row(children: [SubServiceBadge(name: '${s['name']}'), const SizedBox(width: 12), Expanded(child: Text('${s['name']}', style: const TextStyle(fontWeight: FontWeight.w600))), Text('${s['amount']} $cur', style: const TextStyle(fontWeight: FontWeight.w700))])),
-          )),
-          const Divider(height: 30),
-          const Text('الأقساط الشهرية', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          ...installments.map((ins) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: mizanCard(context, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('${ins['title']}', style: const TextStyle(fontWeight: FontWeight.w600)), Text('${ins['monthlyAmount']} $cur/شهر', style: const TextStyle(color: MizanColors.gold, fontWeight: FontWeight.w700))])),
-          )),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
+          // Add Custom Subscription
           mizanCard(
             context,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('إضافة قسط شهري', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                Text(ar ? 'إضافة اشتراك مخصص جديد' : 'Add Custom Subscription', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                TextField(controller: _insTitleCtrl, decoration: const InputDecoration(labelText: 'اسم القسط (مثال: موبايل / سيارة)')),
+                Row(
+                  children: [
+                    Expanded(flex: 2, child: TextField(controller: _customSubNameCtrl, decoration: InputDecoration(labelText: ar ? 'اسم الاشتراك' : 'Name'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: TextField(controller: _customSubAmtCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'السعر' : 'Price'))),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal),
+                  onPressed: () async {
+                    final amt = double.tryParse(_customSubAmtCtrl.text) ?? 0;
+                    if (_customSubNameCtrl.text.trim().isEmpty || amt <= 0) return;
+                    final next = Map<String, dynamic>.from(widget.data);
+                    final list = List<Map<String, dynamic>>.from(next['subscriptions'] ?? []);
+                    list.insert(0, {'id': 'sub_${DateTime.now().millisecondsSinceEpoch}', 'name': _customSubNameCtrl.text.trim(), 'amount': amt, 'cycle': 'monthly'});
+                    next['subscriptions'] = list;
+                    await widget.onSave(next);
+                    _customSubNameCtrl.clear(); _customSubAmtCtrl.clear();
+                    if (mounted) setState(() {});
+                  },
+                  child: Text(ar ? 'إضافة الاشتراك' : 'Add Subscription', style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+          Text(ar ? 'اشتراكاتك المسجلة (اضغط لتعديل السعر)' : 'Your Active Subscriptions (Tap to edit price)', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          ...subs.map((s) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _editExistingSubPrice(s, cur),
+              child: mizanCard(
+                context,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: [
+                    SubServiceBadge(name: '${s['name']}'),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text('${s['name']}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Text('${s['amount']} $cur', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 6),
+                    Icon(Icons.edit_outlined, size: 15, color: MizanColors.muted(context)),
+                  ],
+                ),
+              ),
+            ),
+          )),
+
+          const Divider(height: 30),
+          Text(ar ? 'الأقساط الشهرية' : 'Monthly Installments', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          ...installments.map((ins) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: mizanCard(context, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('${ins['title']}', style: const TextStyle(fontWeight: FontWeight.w600)), Text('${ins['monthlyAmount']} $cur/${ar ? 'شهر' : 'mo'}', style: const TextStyle(color: MizanColors.gold, fontWeight: FontWeight.w700))])),
+          )),
+          mizanCard(
+            context,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(ar ? 'إضافة قسط شهري' : 'Add Monthly Installment', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                TextField(controller: _insAmtCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'القسط الشهري ($cur)')),
+                TextField(controller: _insTitleCtrl, decoration: InputDecoration(labelText: ar ? 'اسم القسط' : 'Installment Name')),
+                const SizedBox(height: 8),
+                TextField(controller: _insAmtCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'القسط الشهري ($cur)' : 'Monthly Amount ($cur)')),
                 const SizedBox(height: 10),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal),
@@ -494,7 +627,7 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
                     _insTitleCtrl.clear(); _insAmtCtrl.clear();
                     if (mounted) setState(() {});
                   },
-                  child: const Text('إضافة القسط', style: TextStyle(fontWeight: FontWeight.w700)),
+                  child: Text(ar ? 'إضافة القسط' : 'Add Installment', style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
@@ -505,11 +638,12 @@ class _ObligationsScreenState extends State<ObligationsScreen> {
   }
 }
 
-/// 4. SAVINGS GOALS + GAM'EYA (WITH PAYOUT DATE) + CHALLENGES
+/// 4. SAVINGS GOALS & GAM'EYA (100% BILINGUAL)
 class SavingsScreen extends StatefulWidget {
+  final bool isAr;
   final Map<String, dynamic> data;
   final Future<void> Function(Map<String, dynamic>) onSave;
-  const SavingsScreen({super.key, required this.data, required this.onSave});
+  const SavingsScreen({super.key, required this.isAr, required this.data, required this.onSave});
 
   @override
   State<SavingsScreen> createState() => _SavingsScreenState();
@@ -525,16 +659,18 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ar = widget.isAr;
     final goals = List<Map<String, dynamic>>.from(widget.data['goals'] ?? []);
     final gameyas = List<Map<String, dynamic>>.from(widget.data['gameyas'] ?? []);
     final cur = (widget.data['settings']?['baseCurrency'] ?? 'EGP').toString();
 
     return SubPageShell(
-      title: 'الأهداف والجمعيات',
+      isAr: ar,
+      title: ar ? 'الأهداف والجمعيات' : 'Goals & Gam\'eya',
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('أهداف الادخار', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          Text(ar ? 'أهداف الادخار' : 'Savings Goals', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           ...goals.map((g) {
             final saved = (num.tryParse('${g['saved'] ?? 0}') ?? 0).toDouble();
@@ -549,7 +685,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   children: [
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('${g['title']}', style: const TextStyle(fontWeight: FontWeight.w700)), Text('${saved.toStringAsFixed(0)} / ${target.toStringAsFixed(0)} $cur', style: const TextStyle(fontSize: 12, color: MizanColors.emerald))]),
                     const SizedBox(height: 8),
-                    LinearProgressIndicator(value: pct, backgroundColor: Colors.white12, color: MizanColors.emerald, borderRadius: BorderRadius.circular(8)),
+                    LinearProgressIndicator(value: pct, backgroundColor: MizanColors.border(context), color: MizanColors.emerald, borderRadius: BorderRadius.circular(8)),
                   ],
                 ),
               ),
@@ -560,11 +696,11 @@ class _SavingsScreenState extends State<SavingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('هدف ادخار جديد', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                Text(ar ? 'هدف ادخار جديد' : 'New Savings Goal', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                TextField(controller: _goalTitleCtrl, decoration: const InputDecoration(labelText: 'اسم الهدف (مثال: صندوق طوارئ / سفر)')),
+                TextField(controller: _goalTitleCtrl, decoration: InputDecoration(labelText: ar ? 'اسم الهدف' : 'Goal Name')),
                 const SizedBox(height: 8),
-                TextField(controller: _goalTargetCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'المبلغ المستهدف ($cur)')),
+                TextField(controller: _goalTargetCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'المبلغ المستهدف ($cur)' : 'Target Amount ($cur)')),
                 const SizedBox(height: 10),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal),
@@ -579,14 +715,14 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     _goalTitleCtrl.clear(); _goalTargetCtrl.clear();
                     if (mounted) setState(() {});
                   },
-                  child: const Text('إضافة الهدف', style: TextStyle(fontWeight: FontWeight.w700)),
+                  child: Text(ar ? 'إضافة الهدف' : 'Add Goal', style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
               ],
             ),
           ),
 
           const Divider(height: 32),
-          const Text('الجمعيات وموعد قبض دورك', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          Text(ar ? 'الجمعيات وموعد قبض دورك' : 'Gam\'eya & Payout Date', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           ...gameyas.map((g) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -595,8 +731,8 @@ class _SavingsScreenState extends State<SavingsScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${g['name']}', style: const TextStyle(fontWeight: FontWeight.w700)), Text('تاريخ القبض: ${g['payoutDate'] ?? 'غير محدد'}', style: const TextStyle(fontSize: 11, color: MizanColors.mutedDark))]),
-                  Text('${g['monthlyShare']} $cur/شهر', style: const TextStyle(color: MizanColors.gold, fontWeight: FontWeight.w700)),
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${g['name']}', style: const TextStyle(fontWeight: FontWeight.w700)), Text('${ar ? 'تاريخ القبض' : 'Payout'}: ${g['payoutDate'] ?? '—'}', style: TextStyle(fontSize: 11, color: MizanColors.muted(context)))]),
+                  Text('${g['monthlyShare']} $cur/${ar ? 'شهر' : 'mo'}', style: const TextStyle(color: MizanColors.gold, fontWeight: FontWeight.w700)),
                 ],
               ),
             ),
@@ -606,21 +742,21 @@ class _SavingsScreenState extends State<SavingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('إضافة جمعية جديدة', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                Text(ar ? 'إضافة جمعية جديدة' : 'Add New Gam\'eya', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                TextField(controller: _gmNameCtrl, decoration: const InputDecoration(labelText: 'اسم الجمعية')),
+                TextField(controller: _gmNameCtrl, decoration: InputDecoration(labelText: ar ? 'اسم الجمعية' : 'Gam\'eya Name')),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(child: TextField(controller: _gmShareCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'القسط الشهري'))),
+                    Expanded(child: TextField(controller: _gmShareCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'القسط الشهري' : 'Monthly Share'))),
                     const SizedBox(width: 8),
-                    Expanded(child: TextField(controller: _gmMembersCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'عدد الأفراد'))),
+                    Expanded(child: TextField(controller: _gmMembersCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ar ? 'عدد الأفراد' : 'Members'))),
                   ],
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                  label: Text(_payoutDate == null ? 'اختر تاريخ قبض دورك' : 'تاريخ القبض: ${_payoutDate!.toIso8601String().substring(0, 10)}'),
+                  label: Text(_payoutDate == null ? (ar ? 'اختر تاريخ قبض دورك' : 'Pick Payout Date') : '${ar ? 'تاريخ القبض' : 'Payout Date'}: ${_payoutDate!.toIso8601String().substring(0, 10)}'),
                   onPressed: () async {
                     final picked = await showDatePicker(context: context, firstDate: DateTime(2025), lastDate: DateTime(2032), initialDate: DateTime.now());
                     if (picked != null) setState(() => _payoutDate = picked);
@@ -646,7 +782,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
                     _gmNameCtrl.clear(); _gmShareCtrl.clear();
                     if (mounted) setState(() {});
                   },
-                  child: const Text('حفظ الجمعية', style: TextStyle(fontWeight: FontWeight.w700)),
+                  child: Text(ar ? 'حفظ الجمعية' : 'Save Gam\'eya', style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
               ],
             ),

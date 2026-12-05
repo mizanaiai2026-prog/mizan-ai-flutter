@@ -264,4 +264,81 @@ class MizanState {
     }
     return {'currentValue': currentVal, 'costValue': costVal, 'profit': currentVal - costVal};
   }
+
+  static String tCat(String cat, bool isAr) {
+    if (isAr) return cat;
+    const map = {
+      'أكل وشرب': 'Food & Dining',
+      'قهوة': 'Coffee',
+      'مواصلات': 'Transport',
+      'مشتريات البيت': 'Groceries',
+      'فواتير': 'Bills',
+      'صحة': 'Health',
+      'تسوق': 'Shopping',
+      'مرتب شهري': 'Monthly Salary',
+      'مكافأة': 'Bonus',
+      'أخرى': 'Other',
+    };
+    return map[cat] ?? cat;
+  }
+
+  static String tWallet(String name, bool isAr) {
+    if (isAr) return name;
+    const map = {
+      'كاش': 'Cash',
+      'البنك الأهلي المصري': 'National Bank of Egypt (NBE)',
+      'بنك مصر': 'Banque Misr',
+      'بنك القاهرة': 'Banque du Caire',
+      'بنك الإسكندرية': 'AlexBank',
+      'فودافون كاش': 'Vodafone Cash',
+      'إنستاباي': 'InstaPay',
+      'تيلدا': 'Telda',
+      'أورنج كاش': 'Orange Cash',
+      'اتصالات كاش': 'e& Cash',
+    };
+    return map[name] ?? name;
+  }
+
+  static String defaultPrivacyPolicy(bool isAr) {
+    if (isAr) {
+      return '''سياسة الخصوصية وشروط الاستخدام — ميزان AI
+
+1. ملكية البيانات والخصوصية:
+جميع بياناتك المالية (المحافظ، المعاملات، الأهداف، الديون، والجمعيات) هي ملكك الخاص وحدك. يتم تخزينها محلياً على جهازك ومزامنتها بشكل مشفر مع حسابك الشخصي فقط.
+
+2. الصور الشخصية والمرفقات:
+الصورة الشخصية التي تختارها في الإعدادات تُحفظ محلياً على جهازك فقط ولا يتم رفعها إلى أي خادم خارجي. صور الفواتير المرسلة لميزة المسح الذكي (OCR) تُستخدم لاستخراج المبلغ والفئة فقط ولا يتم الاحتفاظ بها.
+
+3. الذكاء الاصطناعي (AI Advisor):
+يتم إرسال ملخص أرقامك المالية بشكل آمن ومجهول الهوية لتقديم نصائح مالية مخصصة لك دون مشاركة بياناتك مع أي جهات إعلانية.
+
+4. الأمان والبصمة:
+يعتمد التطبيق على مستشعر البصمة الأصلي لجهازك (Android Keystore) لحماية دخولك، ولا يقوم التطبيق بتخزين أو قراءة بيانات بصمتك الحيوية.
+
+5. حذف الحساب والبيانات:
+يحق لك في أي وقت تصدير جميع بياناتك (CSV / PDF) أو حذف حسابك وجميع بياناتك نهائياً من قسم "حذف الحساب والبيانات" داخل الإعدادات.
+
+6. التحديثات والإشعارات:
+في حال تعديل سياسة الخصوصية من قِبل الإدارة، سيتم إشعارك فوراً ولن يُستكمل الاستخدام إلا بعد اطلاعك وموافقتك الصريحة.''';
+    }
+    return '''Privacy Policy & Terms of Use — Mizan AI
+
+1. Data Ownership & Privacy:
+All your financial data (wallets, transactions, goals, debts, and savings) belongs solely to you. Data is stored locally on your device for offline access and securely synced with your private account.
+
+2. Local Avatar & Receipts:
+Your profile photo is stored strictly on your device and never uploaded to external servers. Receipt images scanned via AI OCR are processed solely to extract amounts and categories.
+
+3. AI Financial Advisor:
+Anonymized financial summaries are processed securely to provide personalized insights without sharing your data with third-party advertisers.
+
+4. Biometric Security:
+App lock uses your device's native biometric hardware. Mizan AI never accesses or stores your biometric credentials.
+
+5. Account & Data Deletion:
+You may export your data (CSV / PDF) or permanently delete your account and all associated records at any time from Settings -> Account & Data Deletion.
+
+6. Policy Updates:
+Whenever this Privacy Policy is updated by Administration, you will be notified and asked to review and accept the updated terms.''';
+  }
 }

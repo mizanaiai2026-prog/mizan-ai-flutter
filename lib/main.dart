@@ -10,12 +10,12 @@ import 'screens/home_shell.dart';
 import 'screens/lock_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
-import 'widgets/mizan_logo.dart';
+import 'widgets/motion_intro.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Supabase.initialize(url: EnvConfig.supabaseUrl, anonKey: EnvConfig.supabaseAnonKey);
+    await Supabase.initialize(url: EnvConfig.supabaseUrl, anonKey: EnvConfig.supabaseAnonKey).timeout(const Duration(seconds: 4));
   } catch (_) {}
   runApp(const MizanApp());
   Future.delayed(const Duration(seconds: 2), () {
@@ -32,9 +32,12 @@ class MizanApp extends StatefulWidget {
 }
 
 class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
-  bool _loading = true;
+  bool _showIntro = true;
   bool _locked = false;
   bool _hasPendingSync = false;
+  String? _localAvatarPath;
+  int _acceptedPolicyVer = 0;
+
   Map<String, dynamic> _globalSettings = {};
   List<Map<String, dynamic>> _adminNotifications = [];
   Map<String, dynamic>? _profile;
@@ -44,7 +47,7 @@ class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _bootstrap();
+    _bootstrapOfflineFirst();
     try {
       MizanBackend.watchGlobalSettings().listen((rows) {
         if (rows.isNotEmpty && mounted) setState(() => _globalSettings = rows.first);
@@ -61,33 +64,54 @@ class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      MizanBackend.flushOfflineQueue().then((ok) async {
+      MizanBackend.flushOfflineQueue().then((_) async {
         final pending = await MizanBackend.hasPendingOfflineSync();
         if (mounted) setState(() => _hasPendingSync = pending);
       });
     }
   }
 
-  Future<void> _bootstrap() async {
-    setState(() => _loading = true);
-    final settings = await MizanBackend.fetchGlobalSettings();
-    final notifs = await MizanBackend.fetchAdminNotifications();
-    final profile = await MizanBackend.fetchProfile();
-    final data = await MizanBackend.loadAppData();
+  /// TRUE Offline-First: loads local cache IMMEDIATELY so app works 100% offline, then syncs in background!
+  Future<void> _bootstrapOfflineFirst() async {
+    final cachedData = await MizanBackend.loadCachedDataImmediate();
+    final cachedProfile = await MizanBackend.loadCachedProfileImmediate();
+    final cachedGlobal = await MizanBackend.loadCachedGlobalImmediate();
+    final localLock = await MizanBackend.getLocalLockEnabled();
+    final localAvatar = await MizanBackend.getLocalAvatarPath();
+    final acceptedVer = await MizanBackend.getAcceptedPolicyVersion();
     final pending = await MizanBackend.hasPendingOfflineSync();
-    final lockOn = data['settings']?['appLockEnabled'] == true && MizanBackend.currentUser != null;
-    await Future.delayed(const Duration(milliseconds: 450));
+
     if (mounted) {
       setState(() {
-        _globalSettings = settings;
-        _adminNotifications = notifs;
-        _profile = profile;
-        _appData = data;
+        _appData = cachedData;
+        _profile = cachedProfile;
+        _globalSettings = cachedGlobal;
+        _localAvatarPath = localAvatar;
+        _acceptedPolicyVer = acceptedVer;
         _hasPendingSync = pending;
-        _locked = lockOn;
-        _loading = false;
+        _locked = localLock && (MizanBackend.currentUser != null || cachedProfile != null);
       });
     }
+
+    // Background cloud sync (never blocks offline startup)
+    try {
+      final results = await Future.wait([
+        MizanBackend.fetchGlobalSettings(),
+        MizanBackend.fetchAdminNotifications(),
+        MizanBackend.fetchProfile(),
+        MizanBackend.loadAppData(),
+      ]);
+      final stillPending = await MizanBackend.hasPendingOfflineSync();
+      if (mounted) {
+        setState(() {
+          _globalSettings = results[0] as Map<String, dynamic>;
+          _adminNotifications = results[1] as List<Map<String, dynamic>>;
+          _profile = (results[2] as Map<String, dynamic>?) ?? _profile;
+          _appData = results[3] as Map<String, dynamic>;
+          _hasPendingSync = stillPending;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _saveData(Map<String, dynamic> next, {Map<String, dynamic>? profilePatch}) async {
@@ -105,47 +129,45 @@ class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
     final s = Map<String, dynamic>.from(_appData['settings'] ?? {});
     final isDark = (s['theme'] ?? 'dark') == 'dark';
     final isAr = (s['lang'] ?? 'ar') == 'ar';
-    final loggedIn = MizanBackend.currentUser != null;
+    final loggedIn = MizanBackend.currentUser != null || _profile != null;
     final isAdmin = _profile?['role'] == 'admin';
     final inMaintenance = _globalSettings['maintenance_mode'] == true && !isAdmin;
     final forceUpdate = MizanState.needsForceUpdate(_globalSettings, EnvConfig.appVersion) && !isAdmin;
     final suspended = _profile?['account_status'] == 'banned' || _profile?['account_status'] == 'suspended';
-    final needsConsent = loggedIn && (_profile?['accepted_terms_at'] == null);
+
+    final remotePolicyVer = (num.tryParse('${_globalSettings['privacy_policy_version'] ?? 1}') ?? 1).toInt();
+    final needsPolicyUpdate = loggedIn && _acceptedPolicyVer > 0 && remotePolicyVer > _acceptedPolicyVer;
+    final needsConsent = loggedIn && ((_profile?['accepted_terms_at'] == null && _acceptedPolicyVer == 0) || needsPolicyUpdate);
     final needsOnboarding = loggedIn && !needsConsent && s['onboardingCompleted'] != true;
 
     Widget home;
-    if (_loading) {
-      home = const Scaffold(
-        backgroundColor: MizanColors.charcoal,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              MizanLogo(height: 36, isDark: true, isAr: true),
-              SizedBox(height: 14),
-              Text('فلوسك أوضح، قراراتك أهدى.', style: TextStyle(fontSize: 13, color: MizanColors.mutedDark)),
-              SizedBox(height: 6),
-              Text('توازن واضح', style: TextStyle(fontSize: 11, color: MizanColors.emerald, fontWeight: FontWeight.w600)),
-            ],
-          ),
-        ),
-      );
+    if (_showIntro) {
+      home = MotionIntroScreen(isDark: isDark, isAr: isAr, onFinished: () => setState(() => _showIntro = false));
     } else if (inMaintenance) {
-      final msg = (_globalSettings['maintenance_message'] ?? 'بنرتّب لك تجربة أفضل.\nالتطبيق في صيانة مؤقتة.').toString();
-      home = Scaffold(backgroundColor: MizanColors.charcoal, body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)))));
+      final msg = (_globalSettings['maintenance_message'] ?? (isAr ? 'بنرتّب لك تجربة أفضل.\nالتطبيق في صيانة مؤقتة.' : 'We are improving your experience.\nApp is under brief maintenance.')).toString();
+      home = Scaffold(body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(msg, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)))));
     } else if (forceUpdate) {
-      home = const Scaffold(backgroundColor: MizanColors.charcoal, body: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('تحديث مهم متاح الآن!\nيرجى تحميل أحدث إصدار من ميزان AI للمتابعة.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)))));
+      home = Scaffold(body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(isAr ? 'تحديث مهم متاح الآن!\nيرجى تحميل أحدث إصدار من ميزان AI للمتابعة.' : 'Important update available!\nPlease update Mizan AI to continue.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)))));
     } else if (!loggedIn) {
-      home = LoginScreen(onSuccess: _bootstrap, allowSignups: _globalSettings['allow_new_signups'] != false);
+      home = LoginScreen(onSuccess: _bootstrapOfflineFirst, allowSignups: _globalSettings['allow_new_signups'] != false);
     } else if (suspended) {
-      home = const Scaffold(backgroundColor: MizanColors.charcoal, body: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('حسابك موقوف مؤقتاً.\nتواصل مع الدعم.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)))));
+      home = Scaffold(body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(isAr ? 'حسابك موقوف مؤقتاً.\nتواصل مع الدعم.' : 'Your account is temporarily suspended.\nContact support.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)))));
     } else if (needsConsent) {
-      home = ConsentGateScreen(onAccepted: _bootstrap);
+      home = ConsentGateScreen(
+        isAr: isAr,
+        customPolicyText: _globalSettings['privacy_policy_text']?.toString(),
+        policyVersion: remotePolicyVer,
+        isUpdate: needsPolicyUpdate,
+        onAccepted: () {
+          setState(() => _acceptedPolicyVer = remotePolicyVer);
+          _bootstrapOfflineFirst();
+        },
+      );
     } else if (needsOnboarding) {
-      home = OnboardingScreen(data: _appData, onComplete: _saveData);
+      home = OnboardingScreen(isAr: isAr, data: _appData, onComplete: _saveData);
     } else if (_locked) {
       home = LockScreen(
-        userName: (_profile?['full_name'] ?? 'عمر').toString().split(' ').first,
+        userName: (_profile?['full_name'] ?? (isAr ? 'عمر' : 'User')).toString().split(' ').first,
         expectedPin: (s['appPin'] ?? '').toString(),
         onUnlocked: () => setState(() => _locked = false),
       );
@@ -172,9 +194,11 @@ class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
         profile: _profile,
         appData: _appData,
         hasPendingSync: _hasPendingSync,
+        localAvatarPath: _localAvatarPath,
+        onAvatarChanged: (p) => setState(() => _localAvatarPath = p),
         onSaveData: _saveData,
-        onRefreshProfile: _bootstrap,
-        onSignedOut: () => setState(() {}),
+        onRefreshProfile: _bootstrapOfflineFirst,
+        onSignedOut: () => setState(() { _profile = null; }),
       );
     }
 

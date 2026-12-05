@@ -16,21 +16,33 @@ class NotificationService {
     } catch (_) {}
   }
 
-  static Future<void> requestPermission() async {
+  static Future<bool> requestPermission() async {
     try {
-      await _plugin
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-          ?.requestNotificationsPermission();
-    } catch (_) {}
+      await initialize();
+      final androidImpl = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final granted = await androidImpl?.requestNotificationsPermission();
+      return granted ?? true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> showInstant({required String title, required String body}) async {
     try {
       await initialize();
+      await requestPermission();
       const details = NotificationDetails(
-        android: AndroidNotificationDetails('mizan_alerts', 'Mizan AI Alerts', importance: Importance.high, priority: Priority.high),
+        android: AndroidNotificationDetails(
+          'mizan_alerts_v5',
+          'Mizan AI Alerts',
+          channelDescription: 'Important financial alerts and reminders',
+          importance: Importance.max,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
+        ),
       );
-      await _plugin.show(DateTime.now().millisecondsSinceEpoch ~/ 1000, title, body, details);
+      await _plugin.show(DateTime.now().millisecondsSinceEpoch.remainder(100000), title, body, details);
     } catch (_) {}
   }
 
@@ -39,19 +51,26 @@ class NotificationService {
       await initialize();
       await _plugin.cancel(1001);
       if (!enabled) return;
+      await requestPermission();
 
       final now = tz.TZDateTime.now(tz.local);
       var scheduled = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, 0);
       if (scheduled.isBefore(now)) scheduled = scheduled.add(const Duration(days: 1));
 
       const details = NotificationDetails(
-        android: AndroidNotificationDetails('mizan_daily_reminder', 'Daily Expense Reminder', importance: Importance.defaultImportance, priority: Priority.defaultPriority),
+        android: AndroidNotificationDetails(
+          'mizan_daily_v5',
+          'Daily Expense Reminder',
+          channelDescription: 'Offline daily reminder to log expenses in Mizan AI',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
       );
 
       await _plugin.zonedSchedule(
         1001,
         isAr ? 'تذكير ميزان AI اليومي' : 'Mizan AI Daily Check-in',
-        isAr ? 'سجّل مصاريفك النهارده في 10 ثواني وحافظ على سلسلة التزامك.' : 'Log today\'s expenses to keep your streak alive.',
+        isAr ? 'سجّل مصاريفك النهارده في 10 ثواني وحافظ على سلسلة التزامك.' : 'Log today\'s expenses in 10 seconds to keep your streak alive.',
         scheduled,
         details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
