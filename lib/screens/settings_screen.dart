@@ -545,8 +545,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
                             : () async {
                                 final ok = await MizanBackend.deleteAccount();
                                 if (ok) {
-                                  await Supabase.instance.client.auth.signOut();
-                                  if (mounted) { Navigator.of(context).pop(); widget.onSignedOut(); }
+                                  try { await Supabase.instance.client.auth.signOut(); } catch (_) {}
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ar ? 'تم حذف حسابك وجميع بياناتك نهائياً ✓' : 'Account permanently deleted ✓')));
+                                    Navigator.of(context).pop();
+                                    widget.onSignedOut();
+                                  }
+                                } else if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ar ? 'تعذر حذف الحساب — تأكد من اتصالك بالإنترنت وتنفيذ كود SQL في Supabase.' : 'Could not delete account — check internet & Supabase SQL setup.')));
                                 }
                               },
                       ),

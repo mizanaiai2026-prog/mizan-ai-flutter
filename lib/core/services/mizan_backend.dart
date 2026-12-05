@@ -398,12 +398,36 @@ class MizanBackend {
     }
   }
 
+  static Future<void> clearAllLocalCache() async {
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_cacheKey);
+    await p.remove(_profileCacheKey);
+    await p.remove(_pendingSyncKey);
+    await p.remove(_localLockKey);
+    await p.remove(_localPinKey);
+    await p.remove(_localAvatarKey);
+    await p.remove(_acceptedPolicyVerKey);
+  }
+
   static Future<bool> deleteAccount() async {
+    bool deleted = false;
+    // 1. Primary: Direct Supabase RPC (works reliably on mobile without web cookies)
     try {
-      final res = await http.delete(Uri.parse('${EnvConfig.apiBaseUrl}/api/account/delete'), headers: _authHeaders()).timeout(const Duration(seconds: 8));
-      return res.statusCode >= 200 && res.statusCode < 300;
-    } catch (_) {
-      return false;
+      await client.rpc('delete_own_account').timeout(const Duration(seconds: 10));
+      deleted = true;
+    } catch (_) {}
+
+    // 2. Fallback: Web API endpoint
+    if (!deleted) {
+      try {
+        final res = await http.delete(Uri.parse('${EnvConfig.apiBaseUrl}/api/account/delete'), headers: _authHeaders()).timeout(const Duration(seconds: 10));
+        if (res.statusCode >= 200 && res.statusCode < 300) deleted = true;
+      } catch (_) {}
     }
+
+    if (deleted) {
+      await clearAllLocalCache();
+    }
+    return deleted;
   }
 }
