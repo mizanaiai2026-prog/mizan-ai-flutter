@@ -15,7 +15,25 @@ class SubPageShell extends StatelessWidget {
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        appBar: AppBar(title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)), centerTitle: true, backgroundColor: Colors.transparent, elevation: 0),
+        appBar: AppBar(
+          title: Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
+          ),
+          centerTitle: true,
+          foregroundColor: Colors.white,
+          backgroundColor: MizanColors.royalBlue,
+          flexibleSpace: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [MizanColors.royalBlueDark, MizanColors.royalBlue],
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+              ),
+            ),
+          ),
+          elevation: 0,
+        ),
         body: child,
       ),
     );

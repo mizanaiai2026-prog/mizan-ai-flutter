@@ -33,7 +33,7 @@ class MizanState {
         'eurEgp': 53.60,
       },
       'settings': {
-        'theme': 'dark',
+        'theme': 'light',
         'lang': 'ar',
         'baseCurrency': 'EGP',
         'privacyMode': false,
@@ -69,6 +69,13 @@ class MizanState {
     } catch (_) {
       return true;
     }
+  }
+
+  static String planSource(Map<String, dynamic>? profile) {
+    if (profile == null) return 'free';
+    final src = (profile['plan_source'] ?? '').toString().trim().toLowerCase();
+    if (src.isNotEmpty) return src;
+    return isPlusUser(profile) ? 'admin_grant' : 'free';
   }
 
   static bool isFeatureOn(Map<String, dynamic> globalSettings, String key) {

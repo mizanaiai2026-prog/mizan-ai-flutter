@@ -127,7 +127,7 @@ class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final s = Map<String, dynamic>.from(_appData['settings'] ?? {});
-    final isDark = (s['theme'] ?? 'dark') == 'dark';
+    final isDark = (s['theme'] ?? 'light') == 'dark';
     final isAr = (s['lang'] ?? 'ar') == 'ar';
     final loggedIn = MizanBackend.currentUser != null || _profile != null;
     final isAdmin = _profile?['role'] == 'admin';
@@ -186,6 +186,7 @@ class _MizanAppState extends State<MizanApp> with WidgetsBindingObserver {
       home = OnboardingScreen(isAr: isAr, data: _appData, onComplete: _saveData);
     } else if (_locked) {
       home = LockScreen(
+        isAr: isAr,
         userName: (_profile?['full_name'] ?? (isAr ? 'عمر' : 'User')).toString().split(' ').first,
         expectedPin: (s['appPin'] ?? '').toString(),
         onUnlocked: () => setState(() => _locked = false),

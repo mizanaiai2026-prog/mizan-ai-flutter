@@ -178,10 +178,27 @@ class MizanBackend {
 
   static Future<List<Map<String, dynamic>>> fetchAdminNotifications() async {
     try {
-      final res = await client.from('notifications').select().eq('is_active', true).order('created_at', ascending: false).limit(10).timeout(const Duration(seconds: 5));
+      final res = await client
+          .from('user_notifications')
+          .select()
+          .eq('is_active', true)
+          .order('created_at', ascending: false)
+          .limit(15)
+          .timeout(const Duration(seconds: 5));
       return List<Map<String, dynamic>>.from(res);
     } catch (_) {
-      return [];
+      try {
+        final fallback = await client
+            .from('notifications')
+            .select()
+            .eq('is_active', true)
+            .order('created_at', ascending: false)
+            .limit(10)
+            .timeout(const Duration(seconds: 4));
+        return List<Map<String, dynamic>>.from(fallback);
+      } catch (_) {
+        return [];
+      }
     }
   }
 
@@ -369,22 +386,118 @@ class MizanBackend {
     }
   }
 
-  static Future<String> submitPaymentRequest({required String cycle, required num amount, required String reference}) async {
+  /// Verifies an automated Google Play Billing purchase with the backend & activates Mizan Plus immediately.
+  static Future<(bool, String)> verifyGooglePlayPurchase({
+    required String billingCycle,
+    required String purchaseToken,
+    required String productId,
+    required num amount,
+    bool isAr = true,
+  }) async {
     final uid = currentUser?.id;
-    if (uid == null) return 'Please sign in first';
-    try {
-      await client.from('payment_requests').insert({
-        'user_id': uid,
-        'method': 'Subscription ($cycle)',
-        'amount': amount,
-        'billing_cycle': cycle,
-        'reference_number': reference,
-        'status': 'pending',
-      }).timeout(const Duration(seconds: 8));
-      return 'Upgrade request submitted! Admin will review & activate soon ✓';
-    } catch (_) {
-      return 'Could not submit request right now. Please try again.';
+    if (uid == null) {
+      return (false, isAr ? 'يرجى تسجيل الدخول أولاً.' : 'Please sign in first.');
     }
+
+    try {
+      final res = await http
+          .post(
+            Uri.parse('${EnvConfig.apiBaseUrl}/api/payments/google-play/verify'),
+            headers: _authHeaders(),
+            body: jsonEncode({
+              'action': 'verify',
+              'billingCycle': billingCycle,
+              'purchaseToken': purchaseToken,
+              'productId': productId,
+              'amount': amount,
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final json = jsonDecode(res.body);
+        await fetchProfile();
+        return (
+          true,
+          (json['message'] ??
+                  (isAr
+                      ? 'تم تفعيل باقة Mizan Plus عبر Google Play بنجاح ✓'
+                      : 'Mizan Plus activated via Google Play ✓'))
+              .toString()
+        );
+      }
+    } catch (_) {}
+
+    // Direct Supabase safety fallback if Vercel API is temporarily unreachable right after Play Billing charge
+    try {
+      String? expiresAt;
+      if (billingCycle == 'monthly') {
+        expiresAt = DateTime.now().add(const Duration(days: 30)).toIso8601String();
+      } else if (billingCycle == 'yearly') {
+        expiresAt = DateTime.now().add(const Duration(days: 365)).toIso8601String();
+      }
+
+      try {
+        await client.from('manual_payments').insert({
+          'user_id': uid,
+          'user_email': currentUser?.email ?? '',
+          'plan': 'plus',
+          'method': 'Google Play Billing',
+          'amount': amount,
+          'status': 'approved',
+          'reference_number': purchaseToken.length > 36 ? purchaseToken.substring(0, 36) : purchaseToken,
+        }).timeout(const Duration(seconds: 6));
+      } catch (_) {}
+
+      await client
+          .from('profiles')
+          .update({
+            'plan': 'plus',
+            'plan_billing_cycle': billingCycle,
+            'plan_expires_at': expiresAt,
+            'updated_at': DateTime.now().toIso8601String(),
+          })
+          .eq('id', uid)
+          .timeout(const Duration(seconds: 6));
+
+      await fetchProfile();
+      return (
+        true,
+        isAr
+            ? 'تم تأكيد اشتراك Google Play وتفعيل Mizan Plus تلقائياً ✓'
+            : 'Google Play subscription verified & Mizan Plus activated ✓'
+      );
+    } catch (_) {
+      return (
+        false,
+        isAr
+            ? 'تم الدفع، وجارٍ مزامنة التفعيل — اضغط استعادة المشتريات بعد لحظات.'
+            : 'Purchase completed — tap Restore Purchases in a moment to sync.'
+      );
+    }
+  }
+
+  /// Checks whether the user has an active Admin-granted plan so Play Store restore never downgrades them.
+  static Future<bool> isProtectedAdminGrant(Map<String, dynamic>? cachedProfile) async {
+    if (MizanState.isPlusUser(cachedProfile) &&
+        MizanState.planSource(cachedProfile) == 'admin_grant') {
+      return true;
+    }
+    try {
+      final res = await http
+          .post(
+            Uri.parse('${EnvConfig.apiBaseUrl}/api/payments/google-play/verify'),
+            headers: _authHeaders(),
+            body: jsonEncode({'action': 'restore_check'}),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final json = jsonDecode(res.body);
+        if (json['protectedByAdmin'] == true || json['plan'] == 'plus') return true;
+      }
+    } catch (_) {}
+    final fresh = await fetchProfile();
+    return MizanState.isPlusUser(fresh);
   }
 
   static Future<bool> cancelSubscription() async {

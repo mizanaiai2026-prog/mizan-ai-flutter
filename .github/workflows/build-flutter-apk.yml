@@ -29,7 +29,7 @@ jobs:
             flutter create . --platforms=android --org com.mizanai --project-name mizan_ai
           fi
 
-      - name: Configure AndroidManifest, 2 Home Widgets, Notifications, Biometrics & Disable R8
+      - name: Configure AndroidManifest (Google Play Billing, Widgets, Notifications, Biometrics) & Disable R8
         run: |
           python3 -c '
           import pathlib
@@ -38,6 +38,7 @@ jobs:
           txt = manifest_path.read_text(encoding="utf-8")
           perms = (
               "    <uses-permission android:name=\"android.permission.INTERNET\"/>\n"
+              "    <uses-permission android:name=\"com.android.vending.BILLING\"/>\n"
               "    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n"
               "    <uses-permission android:name=\"android.permission.USE_FINGERPRINT\"/>\n"
               "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n"
@@ -46,8 +47,11 @@ jobs:
               "    <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\"/>\n"
               "    <uses-permission android:name=\"android.permission.VIBRATE\"/>\n"
           )
-          if "USE_BIOMETRIC" not in txt:
-              txt = txt.replace("<application", perms + "<application", 1)
+          if "com.android.vending.BILLING" not in txt:
+              if "USE_BIOMETRIC" in txt:
+                  txt = txt.replace("<application", "    <uses-permission android:name=\"com.android.vending.BILLING\"/>\n<application", 1)
+              else:
+                  txt = txt.replace("<application", perms + "<application", 1)
 
           widgets_xml = (
               "        <receiver android:name=\".MizanWidgetProvider\" android:exported=\"true\" android:label=\"Mizan AI - Balance\">\n"
@@ -79,7 +83,7 @@ jobs:
               main_act.write_text(main_act.read_text(encoding="utf-8").replace("FlutterActivity", "FlutterFragmentActivity"), encoding="utf-8")
 
           kt_dir.mkdir(parents=True, exist_ok=True)
-          # Widget 1: Compact Balance & Streak
+          # Widget 1: Compact Royal-Blue Balance & Streak
           (kt_dir / "MizanWidgetProvider.kt").write_text(
               "package com.mizanai.mizan_ai\n\n"
               "import android.app.PendingIntent\n"
@@ -141,6 +145,25 @@ jobs:
               encoding="utf-8"
           )
 
+          drawable_dir = pathlib.Path("android/app/src/main/res/drawable")
+          drawable_dir.mkdir(parents=True, exist_ok=True)
+          (drawable_dir / "mizan_widget_bg.xml").write_text(
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+              "<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n"
+              "    <gradient android:startColor=\"#07268A\" android:endColor=\"#2563EB\" android:angle=\"135\" />\n"
+              "    <corners android:radius=\"24dp\" />\n"
+              "</shape>\n",
+              encoding="utf-8"
+          )
+          (drawable_dir / "mizan_recent_widget_bg.xml").write_text(
+              "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+              "<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n"
+              "    <gradient android:startColor=\"#0B1220\" android:endColor=\"#1238B8\" android:angle=\"135\" />\n"
+              "    <corners android:radius=\"24dp\" />\n"
+              "</shape>\n",
+              encoding="utf-8"
+          )
+
           layout_dir = pathlib.Path("android/app/src/main/res/layout")
           layout_dir.mkdir(parents=True, exist_ok=True)
           (layout_dir / "mizan_widget_layout.xml").write_text(
@@ -150,11 +173,11 @@ jobs:
               "    android:layout_width=\"match_parent\"\n"
               "    android:layout_height=\"match_parent\"\n"
               "    android:orientation=\"vertical\"\n"
-              "    android:padding=\"14dp\"\n"
-              "    android:background=\"#111C2D\">\n"
-              "    <TextView android:id=\"@+id/widget_title\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"المتاح للصرف بأمان · ميزان AI\" android:textColor=\"#8B99AE\" android:textSize=\"11sp\" />\n"
-              "    <TextView android:id=\"@+id/widget_safe_amount\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"6dp\" android:text=\"0 EGP\" android:textColor=\"#10B981\" android:textSize=\"22sp\" android:textStyle=\"bold\" />\n"
-              "    <TextView android:id=\"@+id/widget_streak\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"4dp\" android:text=\"اضغط لإضافة مصروف سريع\" android:textColor=\"#E5C07B\" android:textSize=\"11sp\" />\n"
+              "    android:padding=\"16dp\"\n"
+              "    android:background=\"@drawable/mizan_widget_bg\">\n"
+              "    <TextView android:id=\"@+id/widget_title\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"المتاح للصرف بأمان · ميزان AI\" android:textColor=\"#DBEAFE\" android:textSize=\"11sp\" />\n"
+              "    <TextView android:id=\"@+id/widget_safe_amount\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"6dp\" android:text=\"0 EGP\" android:textColor=\"#FFFFFF\" android:textSize=\"24sp\" android:textStyle=\"bold\" />\n"
+              "    <TextView android:id=\"@+id/widget_streak\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"4dp\" android:text=\"اضغط لإضافة مصروف سريع\" android:textColor=\"#6EE7B7\" android:textSize=\"11sp\" />\n"
               "</LinearLayout>\n",
               encoding="utf-8"
           )
@@ -166,11 +189,11 @@ jobs:
               "    android:layout_width=\"match_parent\"\n"
               "    android:layout_height=\"match_parent\"\n"
               "    android:orientation=\"vertical\"\n"
-              "    android:padding=\"14dp\"\n"
-              "    android:background=\"#0B0F14\">\n"
-              "    <TextView android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"ميزان AI · الرصيد وآخر المعاملات\" android:textColor=\"#8B99AE\" android:textSize=\"11sp\" />\n"
-              "    <TextView android:id=\"@+id/rw_safe_amount\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"4dp\" android:text=\"0 EGP\" android:textColor=\"#10B981\" android:textSize=\"20sp\" android:textStyle=\"bold\" />\n"
-              "    <TextView android:id=\"@+id/rw_total_balance\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"الإجمالي: 0 EGP\" android:textColor=\"#E5C07B\" android:textSize=\"11sp\" />\n"
+              "    android:padding=\"16dp\"\n"
+              "    android:background=\"@drawable/mizan_recent_widget_bg\">\n"
+              "    <TextView android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"ميزان AI · الرصيد وآخر المعاملات\" android:textColor=\"#DBEAFE\" android:textSize=\"11sp\" />\n"
+              "    <TextView android:id=\"@+id/rw_safe_amount\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"4dp\" android:text=\"0 EGP\" android:textColor=\"#FFFFFF\" android:textSize=\"21sp\" android:textStyle=\"bold\" />\n"
+              "    <TextView android:id=\"@+id/rw_total_balance\" android:layout_width=\"wrap_content\" android:layout_height=\"wrap_content\" android:text=\"الإجمالي: 0 EGP\" android:textColor=\"#6EE7B7\" android:textSize=\"11sp\" />\n"
               "    <TextView android:id=\"@+id/rw_tx1\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"8dp\" android:text=\"—\" android:textColor=\"#F8FAFC\" android:textSize=\"11sp\" android:maxLines=\"1\" />\n"
               "    <TextView android:id=\"@+id/rw_tx2\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"3dp\" android:text=\"\" android:textColor=\"#CBD5E1\" android:textSize=\"11sp\" android:maxLines=\"1\" />\n"
               "    <TextView android:id=\"@+id/rw_tx3\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:layout_marginTop=\"3dp\" android:text=\"\" android:textColor=\"#94A3B8\" android:textSize=\"11sp\" android:maxLines=\"1\" />\n"

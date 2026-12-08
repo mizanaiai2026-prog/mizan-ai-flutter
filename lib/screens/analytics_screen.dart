@@ -6,6 +6,7 @@ import '../widgets/mizan_badges.dart';
 import 'finance_screens.dart';
 
 class AnalyticsScreen extends StatefulWidget {
+  final bool isAr;
   final Map<String, dynamic> data;
   final bool isPlus;
   final VoidCallback onRequirePlus;
@@ -13,6 +14,7 @@ class AnalyticsScreen extends StatefulWidget {
 
   const AnalyticsScreen({
     super.key,
+    this.isAr = true,
     required this.data,
     required this.isPlus,
     required this.onRequirePlus,
@@ -28,32 +30,48 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   int? _selectedDay;
 
   static const _chartColors = [
-    MizanColors.emerald,
     MizanColors.royalBlue,
-    MizanColors.gold,
-    Color(0xFFA78BFA),
-    Color(0xFF38BDF8),
+    MizanColors.emerald,
+    Color(0xFFD97706),
+    Color(0xFF7C3AED),
+    Color(0xFF0284C7),
     Color(0xFFF59E0B),
     MizanColors.danger,
   ];
 
   void _openSetBudgetDialog(String category, double currentCap) {
+    final ar = widget.isAr;
     final ctrl = TextEditingController(text: currentCap > 0 ? currentCap.toStringAsFixed(0) : '');
     showDialog(
       context: context,
       builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
         child: AlertDialog(
-          title: Text('سقف ميزانية «$category»', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          title: Text(
+            ar
+                ? 'سقف ميزانية «$category»'
+                : 'Monthly Cap for "${MizanState.tCat(category, false)}"',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
           content: TextField(
             controller: ctrl,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'الحد الأقصى الشهري (اتركه 0 للإلغاء)'),
+            decoration: InputDecoration(
+              labelText: ar
+                  ? 'الحد الأقصى الشهري (اتركه 0 للإلغاء)'
+                  : 'Monthly Limit (0 to clear)',
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(ar ? 'إلغاء' : 'Cancel'),
+            ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: MizanColors.emerald, foregroundColor: MizanColors.charcoal),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: MizanColors.royalBlue,
+                foregroundColor: Colors.white,
+              ),
               onPressed: () async {
                 final val = double.tryParse(ctrl.text) ?? 0;
                 final next = Map<String, dynamic>.from(widget.data);
@@ -68,7 +86,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) setState(() {});
               },
-              child: const Text('حفظ السقف', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: Text(
+                ar ? 'حفظ السقف' : 'Save Cap',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),
@@ -78,6 +99,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ar = widget.isAr;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = MizanColors.muted(context);
+    final border = MizanColors.border(context);
     final cur = (widget.data['settings']?['baseCurrency'] ?? 'EGP').toString();
     final catMap = MizanState.monthlyCategoryTotals(widget.data);
     final totalExp = catMap.values.fold(0.0, (a, b) => a + b);
@@ -88,27 +113,28 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
     final maxDaily = dailyMap.values.isEmpty ? 1.0 : dailyMap.values.reduce(math.max);
 
-    // 6-Month Spending Trend
     final months = <Map<String, dynamic>>[];
     for (int i = 5; i >= 0; i--) {
       final dt = DateTime(now.year, now.month - i, 1);
       final ym = '${dt.year}-${dt.month.toString().padLeft(2, '0')}';
-      months.add({'label': '${dt.month}/${dt.year % 100}', 'val': MizanState.monthlyExpenses(widget.data, ymOverride: ym)});
+      months.add({
+        'label': '${dt.month}/${dt.year % 100}',
+        'val': MizanState.monthlyExpenses(widget.data, ymOverride: ym),
+      });
     }
     final maxMonth = months.map((m) => m['val'] as double).fold(1.0, math.max);
 
-    // Forecast & Leak Detector
     final forecast = MizanState.endOfMonthForecast(widget.data);
     final leaks = MizanState.detectSilentLeaks(widget.data);
-
     final budgetCats = ['أكل وشرب', 'قهوة', 'مواصلات', 'مشتريات البيت', 'فواتير', 'تسوق', 'أخرى'];
 
     return SubPageShell(
-      title: 'التحليلات والميزانية الذكية',
+      isAr: ar,
+      title: ar ? 'التحليلات والميزانية الذكية' : 'Analytics & Smart Budgets',
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // 1. END-OF-MONTH CASHFLOW FORECAST (PLUS)
+          // 1. End-of-Month Cashflow Forecast
           mizanCard(
             context,
             borderColor: (forecast >= 0 ? MizanColors.emerald : MizanColors.danger).withOpacity(0.45),
@@ -118,28 +144,61 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('توقّع رصيد آخر الشهر', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    Text(
+                      ar ? 'توقّع رصيد آخر الشهر' : 'End-of-Month Balance Forecast',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
                     if (!widget.isPlus)
                       GestureDetector(
                         onTap: widget.onRequirePlus,
-                        child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: MizanColors.gold, borderRadius: BorderRadius.circular(6)), child: const Text('PLUS', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: MizanColors.charcoal))),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: MizanColors.gold,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'PLUS',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              color: MizanColors.charcoal,
+                            ),
+                          ),
+                        ),
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 if (!widget.isPlus)
-                  const Text('يحسب معدل صرفك اليومي والتزاماتك القادمة ويتوقع رصيدك يوم 30. متاح لمشتركي Plus.', style: TextStyle(fontSize: 12, color: MizanColors.mutedDark))
+                  Text(
+                    ar
+                        ? 'يحسب معدل صرفك اليومي والتزاماتك القادمة ويتوقع رصيدك يوم 30. متاح لمشتركي Plus.'
+                        : 'Projects your day-30 balance based on daily spend pace & bills. Available on Plus.',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  )
                 else ...[
                   Directionality(
                     textDirection: TextDirection.ltr,
-                    child: Text('${forecast.toStringAsFixed(0)} $cur', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: forecast >= 0 ? MizanColors.emerald : MizanColors.danger)),
+                    child: Text(
+                      '${forecast.toStringAsFixed(0)} $cur',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: forecast >= 0 ? MizanColors.emerald : MizanColors.danger,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     forecast >= 0
-                        ? 'ماشي بمعدل صرف متوازن — متوقع يتبقى معاك الرصيد ده آخر الشهر.'
-                        : 'تحذير: بمعدل صرفك الحالي ممكن تحتاج تقلل مصاريفك اليومية قبل آخر الشهر.',
-                    style: const TextStyle(fontSize: 11.5, color: MizanColors.mutedDark),
+                        ? (ar
+                            ? 'معدل صرفك متوازن — متوقع يتبقى معك هذا الرصيد آخر الشهر.'
+                            : 'Healthy spending pace — projected remaining balance at month end.')
+                        : (ar
+                            ? 'تحذير: بمعدل صرفك الحالي قد تحتاج لتهدئة مصاريفك اليومية.'
+                            : 'Heads up: Current daily spending pace exceeds your monthly buffer.'),
+                    style: TextStyle(fontSize: 11.5, color: muted),
                   ),
                 ],
               ],
@@ -147,47 +206,102 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
           const SizedBox(height: 14),
 
-          // 2. SILENT LEAK DETECTOR (PLUS)
+          // 2. Silent Leak Detector
           mizanCard(
             context,
-            borderColor: (leaks['isWarning'] == true ? MizanColors.gold : MizanColors.darkBorder).withOpacity(0.55),
+            borderColor: MizanColors.royalBlue.withOpacity(0.32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Row(children: [Icon(Icons.water_drop_outlined, size: 18, color: MizanColors.gold), SizedBox(width: 6), Text('كاشف التسريب المالي', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700))]),
+                    Row(
+                      children: [
+                        const Icon(Icons.water_drop_outlined, size: 18, color: MizanColors.royalBlue),
+                        const SizedBox(width: 6),
+                        Text(
+                          ar ? 'كاشف التسريب المالي' : 'Silent Leak Detector',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
                     if (!widget.isPlus)
                       GestureDetector(
                         onTap: widget.onRequirePlus,
-                        child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: MizanColors.gold, borderRadius: BorderRadius.circular(6)), child: const Text('PLUS', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: MizanColors.charcoal))),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: MizanColors.gold,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'PLUS',
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              color: MizanColors.charcoal,
+                            ),
+                          ),
+                        ),
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 if (!widget.isPlus)
-                  const Text('يكشف الاشتراكات المنسية والمصاريف الصغيرة المتكررة وتأثيرها السنوي. متاح لباقة Plus.', style: TextStyle(fontSize: 12, color: MizanColors.mutedDark))
+                  Text(
+                    ar
+                        ? 'يكشف الاشتراكات المنسية والمصاريف الصغيرة المتكررة وتأثيرها السنوي. متاح لباقة Plus.'
+                        : 'Spots recurring subscriptions & small daily habits with annual impact. Plus feature.',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  )
                 else ...[
-                  Text('الاشتراكات الشهرية: ${(leaks['subsMonthly'] as double).toStringAsFixed(0)} $cur · القهوة والأكل: ${(leaks['coffeeFoodMonthly'] as double).toStringAsFixed(0)} $cur', style: const TextStyle(fontSize: 12)),
+                  Text(
+                    ar
+                        ? 'الاشتراكات الشهرية: ${(leaks['subsMonthly'] as double).toStringAsFixed(0)} $cur · القهوة والأكل: ${(leaks['coffeeFoodMonthly'] as double).toStringAsFixed(0)} $cur'
+                        : 'Subscriptions: ${(leaks['subsMonthly'] as double).toStringAsFixed(0)} $cur · Coffee & Dining: ${(leaks['coffeeFoodMonthly'] as double).toStringAsFixed(0)} $cur',
+                    style: const TextStyle(fontSize: 12),
+                  ),
                   const SizedBox(height: 4),
-                  Text('الأثر السنوي المتوقع: ${(leaks['yearlyImpact'] as double).toStringAsFixed(0)} $cur / سنة', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: MizanColors.gold)),
+                  Text(
+                    ar
+                        ? 'الأثر السنوي المتوقع: ${(leaks['yearlyImpact'] as double).toStringAsFixed(0)} $cur / سنة'
+                        : 'Projected Annual Impact: ${(leaks['yearlyImpact'] as double).toStringAsFixed(0)} $cur / yr',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: MizanColors.royalBlue,
+                    ),
+                  ),
                 ],
               ],
             ),
           ),
           const SizedBox(height: 16),
 
-          // 3. INTERACTIVE DONUT CHART (CATEGORY BREAKDOWN)
+          // 3. Interactive Category Donut Chart
           mizanCard(
             context,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('توزيع مصاريف الشهر (رسم تفاعلي)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text(
+                  ar ? 'توزيع مصاريف الشهر (تفاعلي)' : 'Monthly Category Breakdown',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 14),
                 if (entries.isEmpty)
-                  const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('سجّل مصاريف هذا الشهر لظهور الرسم البياني.', style: TextStyle(fontSize: 12, color: MizanColors.mutedDark))))
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Center(
+                      child: Text(
+                        ar
+                            ? 'سجّل مصاريف هذا الشهر لظهور الرسم البياني.'
+                            : 'Log expenses this month to view the interactive chart.',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                    ),
+                  )
                 else ...[
                   SizedBox(
                     height: 180,
@@ -199,17 +313,27 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             size: const Size(165, 165),
                             painter: _DonutChartPainter(
                               values: entries.map((e) => e.value).toList(),
-                              colors: List.generate(entries.length, (i) => _chartColors[i % _chartColors.length]),
-                              selectedIndex: _selectedCat == null ? -1 : entries.indexWhere((e) => e.key == _selectedCat),
+                              colors: List.generate(
+                                entries.length,
+                                (i) => _chartColors[i % _chartColors.length],
+                              ),
+                              selectedIndex: _selectedCat == null
+                                  ? -1
+                                  : entries.indexWhere((e) => e.key == _selectedCat),
                             ),
                           ),
                           Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(_selectedCat ?? 'الإجمالي', style: const TextStyle(fontSize: 11, color: MizanColors.mutedDark)),
+                              Text(
+                                _selectedCat != null
+                                    ? MizanState.tCat(_selectedCat!, ar)
+                                    : (ar ? 'الإجمالي' : 'Total'),
+                                style: TextStyle(fontSize: 11, color: muted),
+                              ),
                               Text(
                                 '${(_selectedCat != null ? (catMap[_selectedCat] ?? 0) : totalExp).toStringAsFixed(0)} $cur',
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                               ),
                             ],
                           ),
@@ -219,7 +343,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   ),
                   const SizedBox(height: 12),
                   Wrap(
-                    spacing: 8, runSpacing: 8,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: List.generate(entries.length, (i) {
                       final e = entries[i];
                       final color = _chartColors[i % _chartColors.length];
@@ -230,16 +355,23 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: active ? color.withOpacity(0.22) : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: active ? color : MizanColors.darkBorder),
+                            color: active ? color.withOpacity(0.18) : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: active ? color : border),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                              ),
                               const SizedBox(width: 6),
-                              Text('${e.key} ($pct%)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                              Text(
+                                '${MizanState.tCat(e.key, ar)} ($pct%)',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                              ),
                             ],
                           ),
                         ),
@@ -252,13 +384,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // 4. 6-MONTH SPENDING COMPARISON BAR CHART
+          // 4. 6-Month Spending Bar Chart
           mizanCard(
             context,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('مقارنة مصاريف آخر 6 شهور', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text(
+                  ar ? 'مقارنة مصاريف آخر 6 أشهر' : '6-Month Spending Trend',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 16),
                 SizedBox(
                   height: 130,
@@ -271,18 +406,23 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       return Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          Text(val > 0 ? val.toStringAsFixed(0) : '', style: const TextStyle(fontSize: 9, color: MizanColors.mutedDark)),
+                          Text(
+                            val > 0 ? val.toStringAsFixed(0) : '',
+                            style: TextStyle(fontSize: 9, color: muted),
+                          ),
                           const SizedBox(height: 4),
                           Container(
                             width: 26,
                             height: 85 * ratio,
                             decoration: BoxDecoration(
-                              color: m == months.last ? MizanColors.emerald : MizanColors.royalBlue.withOpacity(0.6),
-                              borderRadius: BorderRadius.circular(7),
+                              color: m == months.last
+                                  ? MizanColors.royalBlue
+                                  : MizanColors.royalBlue.withOpacity(0.32),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Text('${m['label']}', style: const TextStyle(fontSize: 10, color: MizanColors.mutedDark)),
+                          Text('${m['label']}', style: TextStyle(fontSize: 10, color: muted)),
                         ],
                       );
                     }).toList(),
@@ -293,7 +433,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // 5. SPENDING HEATMAP CALENDAR
+          // 5. Spending Heatmap Calendar
           mizanCard(
             context,
             child: Column(
@@ -302,63 +442,107 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('تقويم المصاريف الحراري', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    Text(
+                      ar ? 'تقويم المصاريف الحراري' : 'Spending Heatmap Calendar',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
                     if (_selectedDay != null)
-                      Text('يوم $_selectedDay: ${(dailyMap[_selectedDay!] ?? 0).toStringAsFixed(0)} $cur', style: const TextStyle(fontSize: 11, color: MizanColors.emerald, fontWeight: FontWeight.w700)),
+                      Text(
+                        ar
+                            ? 'يوم $_selectedDay: ${(dailyMap[_selectedDay!] ?? 0).toStringAsFixed(0)} $cur'
+                            : 'Day $_selectedDay: ${(dailyMap[_selectedDay!] ?? 0).toStringAsFixed(0)} $cur',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: MizanColors.royalBlue,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, crossAxisSpacing: 6, mainAxisSpacing: 6),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 7,
+                    crossAxisSpacing: 6,
+                    mainAxisSpacing: 6,
+                  ),
                   itemCount: daysInMonth,
                   itemBuilder: (_, idx) {
                     final day = idx + 1;
                     final spent = dailyMap[day] ?? 0.0;
                     final intensity = spent <= 0 ? 0.0 : (spent / maxDaily).clamp(0.15, 1.0);
-                    Color cellColor = Colors.white.withOpacity(0.05);
+                    Color cellColor = isDark ? Colors.white.withOpacity(0.05) : MizanColors.lightBg;
                     if (spent > 0) {
-                      if (intensity < 0.4) cellColor = MizanColors.emerald.withOpacity(0.35);
-                      else if (intensity < 0.75) cellColor = MizanColors.gold.withOpacity(0.5);
-                      else cellColor = MizanColors.danger.withOpacity(0.65);
+                      if (intensity < 0.4) {
+                        cellColor = MizanColors.emerald.withOpacity(0.32);
+                      } else if (intensity < 0.75) {
+                        cellColor = MizanColors.gold.withOpacity(0.45);
+                      } else {
+                        cellColor = MizanColors.danger.withOpacity(0.6);
+                      }
                     }
                     return GestureDetector(
                       onTap: () => setState(() => _selectedDay = day),
                       child: Container(
                         decoration: BoxDecoration(
                           color: cellColor,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: _selectedDay == day ? Colors.white : Colors.transparent, width: 1.3),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: _selectedDay == day ? MizanColors.royalBlue : Colors.transparent,
+                            width: 1.5,
+                          ),
                         ),
                         alignment: Alignment.center,
-                        child: Text('$day', style: TextStyle(fontSize: 11, fontWeight: day == now.day ? FontWeight.w700 : FontWeight.w500)),
+                        child: Text(
+                          '$day',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: day == now.day ? FontWeight.w800 : FontWeight.w600,
+                          ),
+                        ),
                       ),
                     );
                   },
                 ),
                 const SizedBox(height: 8),
-                const Text('أخضر: يوم هادئ · ذهبي: صرف متوسط · أحمر: صرف مرتفع', style: TextStyle(fontSize: 10, color: MizanColors.mutedDark)),
+                Text(
+                  ar
+                      ? 'أخضر: يوم هادئ · ذهبي: صرف متوسط · أحمر: صرف مرتفع'
+                      : 'Green: low spend · Gold: moderate · Red: high spend',
+                  style: TextStyle(fontSize: 10, color: muted),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 16),
 
-          // 6. SMART CATEGORY BUDGET LIMITS & ALERTS
+          // 6. Smart Category Budget Limits
           mizanCard(
             context,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('تنبيه الميزانية الذكي (سقف لكل فئة)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text(
+                  ar ? 'تنبيه الميزانية الذكي (سقف لكل فئة)' : 'Smart Category Budget Caps',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 4),
-                const Text('اضغط على أي فئة لتحديد سقف شهري — يصلك إشعار تلقائي عند 80% و 100%.', style: TextStyle(fontSize: 11, color: MizanColors.mutedDark)),
+                Text(
+                  ar
+                      ? 'اضغط على أي فئة لتحديد سقف شهري — يصلك إشعار تلقائي عند 80% و 100%.'
+                      : 'Tap any category to set a monthly limit — alerts trigger at 80% & 100%.',
+                  style: TextStyle(fontSize: 11, color: muted),
+                ),
                 const SizedBox(height: 12),
                 ...budgetCats.map((cat) {
                   final spent = catMap[cat] ?? 0.0;
                   final cap = (num.tryParse('${budgets[cat] ?? 0}') ?? 0).toDouble();
                   final pct = cap > 0 ? (spent / cap).clamp(0.0, 1.0) : 0.0;
-                  final barColor = cap > 0 && spent >= cap ? MizanColors.danger : (cap > 0 && spent >= cap * 0.8 ? MizanColors.gold : MizanColors.emerald);
+                  final barColor = cap > 0 && spent >= cap
+                      ? MizanColors.danger
+                      : (cap > 0 && spent >= cap * 0.8 ? const Color(0xFFD97706) : MizanColors.emerald);
                   return InkWell(
                     onTap: () => _openSetBudgetDialog(cat, cap),
                     child: Padding(
@@ -369,13 +553,30 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(cat, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                              Text(cap > 0 ? '${spent.toStringAsFixed(0)} / ${cap.toStringAsFixed(0)} $cur' : 'تحديد سقف +', style: TextStyle(fontSize: 11.5, color: cap > 0 ? barColor : MizanColors.emerald, fontWeight: FontWeight.w700)),
+                              Text(
+                                MizanState.tCat(cat, ar),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                cap > 0
+                                    ? '${spent.toStringAsFixed(0)} / ${cap.toStringAsFixed(0)} $cur'
+                                    : (ar ? 'تحديد سقف +' : 'Set Cap +'),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: cap > 0 ? barColor : MizanColors.royalBlue,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ],
                           ),
                           if (cap > 0) ...[
                             const SizedBox(height: 6),
-                            LinearProgressIndicator(value: pct, backgroundColor: Colors.white12, color: barColor, borderRadius: BorderRadius.circular(8)),
+                            LinearProgressIndicator(
+                              value: pct,
+                              backgroundColor: border,
+                              color: barColor,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ],
                         ],
                       ),
@@ -396,7 +597,11 @@ class _DonutChartPainter extends CustomPainter {
   final List<Color> colors;
   final int selectedIndex;
 
-  _DonutChartPainter({required this.values, required this.colors, required this.selectedIndex});
+  _DonutChartPainter({
+    required this.values,
+    required this.colors,
+    required this.selectedIndex,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -413,7 +618,13 @@ class _DonutChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = (i == selectedIndex) ? 26 : 20
         ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(Rect.fromCircle(center: center, radius: radius), startAngle, sweep - 0.03, false, paint);
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        startAngle,
+        math.max(0.02, sweep - 0.03),
+        false,
+        paint,
+      );
       startAngle += sweep;
     }
   }
