@@ -1,16 +1,11 @@
-# Mizan AI — Native Flutter Mobile App
+# ميزان AI — Mizan AI (Flutter Mobile App · v1.0.0)
 
-مشروع **ميزان AI** الأصلي بـ Flutter مربوط مباشرة بنفس قاعدة بيانات **Supabase** ولوحة الإدارة (`/admin`) على **Vercel**.
+الإصدار الأول الرسمي (`v1.0.0`) لتطبيق **ميزان AI** لإدارة الميزانية الشخصية والادخار بالذكاء الاصطناعي.
 
-## بناء ملف الـ APK تلقائياً عبر GitHub Actions (بدون تثبيت Android Studio):
-1. أنشئ مستودع (Repository) جديد على GitHub باسم `mizan-ai-flutter`.
-2. ارفع محتويات هذا المجلد إليه:
-   ```powershell
-   git init
-   git add .
-   git commit -m "feat: initial Mizan AI native Flutter app"
-   git branch -M main
-   git remote add origin https://github.com/YOUR-USERNAME/mizan-ai-flutter.git
-   git push -u origin main
-   ```
-3. افتح تبويب **Actions** في GitHub، وانتظر اكتمال **`Build Mizan AI Native Flutter APK`** ✅ ثم حمّل ملف **`mizan-ai-flutter-apk`** وثبّته على موبايلك مباشرة!
+## أبرز المميزات (v1.0.0)
+- **تصميم عصري متكامل (نهاري وليلي + عربي وإنجليزي)**: واجهة Royal-Blue مشرقة تدعم الوضع النهاري والليلي، واتجاهي العربية (RTL) والإنجليزية (LTR) بالكامل.
+- **زر العين لإخفاء الأرقام (Privacy Blur) + الهز للتضبيب**: تمويه ضبابي فوري لكافة الأرصدة والمعاملات لحماية الخصوصية في الأماكن العامة.
+- **إدخال سريع مزدوج**: آلة حاسبة فورية مع أزرار بضغطة واحدة، بالإضافة إلى الإدخال الذكي بالصوت وتصوير الفواتير بالذكاء الاصطناعي.
+- **اشتراكات Google Play التلقائية**: ترقية واستعادة فورية لباقة `Mizan Plus` عبر Google Play Billing مع حماية المنح الإدارية (`admin_grant`).
+- **تقارير مالية A4 جاهزة للطباعة (PDF & CSV)**: معاينة ومشاركة كشف حساب مالي وتقرير معاملات احترافي من صفحتين باللغتين العربية والإنجليزية.
+- **Offline-First + مزامنة سحابية مع Supabase**: يعمل بكفاءة بدون إنترنت مع مزامنة تلقائية فور عودة الاتصال.
